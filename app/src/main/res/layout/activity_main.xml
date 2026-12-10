@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="#F5F7F6">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="18dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="CardSnap" android:textColor="#145A52" android:textSize="28sp"
+            android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Scan a business card and save it to your phone"
+            android:textColor="#52615E" android:textSize="14sp" android:paddingBottom="14dp" />
+        <androidx.camera.view.PreviewView android:id="@+id/previewView"
+            android:layout_width="match_parent" android:layout_height="230dp"
+            android:background="#172321" />
+        <Button android:id="@+id/captureButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Take photo and read card"
+            android:layout_marginTop="10dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Review the recognised details" android:textColor="#145A52"
+            android:textStyle="bold" android:textSize="18sp" android:paddingTop="20dp"
+            android:paddingBottom="8dp" />
+        <EditText android:id="@+id/nameField" style="@style/CardField" android:hint="Full name" />
+        <EditText android:id="@+id/jobField" style="@style/CardField" android:hint="Job title" />
+        <EditText android:id="@+id/companyField" style="@style/CardField" android:hint="Company / organisation" />
+        <EditText android:id="@+id/phoneField" style="@style/CardField" android:hint="Telephone" android:inputType="phone" />
+        <EditText android:id="@+id/emailField" style="@style/CardField" android:hint="Email" android:inputType="textEmailAddress" />
+        <EditText android:id="@+id/websiteField" style="@style/CardField" android:hint="Website" />
+        <EditText android:id="@+id/addressField" style="@style/CardField" android:hint="Address" android:minLines="2" />
+        <EditText android:id="@+id/notesField" style="@style/CardField"
+            android:hint="Notes / additional information" android:minLines="2" />
+        <TextView android:id="@+id/statusText" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Ready. Place a business card in the camera view."
+            android:textColor="#52615E" android:paddingTop="8dp" android:paddingBottom="8dp" />
+        <Button android:id="@+id/saveButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Save to phone contacts"
+            android:layout_marginTop="4dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Privacy: card text is recognised on the device. Saving opens Android Contacts for your confirmation."
+            android:textColor="#687572" android:textSize="12sp" android:paddingTop="12dp"
+            android:paddingBottom="16dp" />
+    </LinearLayout>
+</ScrollView>

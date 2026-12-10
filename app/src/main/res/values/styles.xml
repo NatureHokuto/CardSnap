@@ -1,0 +1,19 @@
+<resources>
+    <style name="Theme.CardSnap" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#145A52</item>
+        <item name="colorPrimaryVariant">#0D403A</item>
+        <item name="colorSecondary">#D39B45</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:statusBarColor">#0D403A</item>
+        <item name="android:navigationBarColor">#101A19</item>
+    </style>
+    <style name="CardField">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">7dp</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:backgroundTint">#FFFFFF</item>
+        <item name="android:textColor">#172321</item>
+        <item name="android:textColorHint">#687572</item>
+    </style>
+</resources>
