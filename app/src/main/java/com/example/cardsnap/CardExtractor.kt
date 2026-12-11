@@ -1,4 +1,4 @@
-﻿package com.example.cardsnap
+package com.example.cardsnap
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -56,13 +56,16 @@ object CardExtractor {
         "representative director", "president", "vice president", "vp", "svp", "evp",
         "ceo", "cto", "cfo", "coo", "cio", "cmo", "chief executive", "chief operating",
         "chief technology", "chief financial", "managing director", "executive director",
-        "director", "general manager", "senior manager", "manager", "assistant manager",
-        "senior engineer", "lead engineer", "principal engineer", "staff engineer",
-        "engineer", "developer", "architect", "consultant", "senior consultant",
-        "advisor", "specialist", "analyst", "associate", "coordinator", "supervisor",
-        "superintendent", "founder", "co-founder", "partner", "professor",
-        "associate professor", "assistant professor", "researcher", "fellow",
-        "chairman", "chairwoman", "chairperson", "secretary general", "head", "lead"
+        "deputy director", "assistant director", "director", "general manager",
+        "senior manager", "manager", "assistant manager", "senior negotiator",
+        "negotiator", "senior engineer", "lead engineer", "principal engineer",
+        "staff engineer", "engineer", "developer", "architect", "consultant",
+        "senior consultant", "advisor", "adviser", "specialist", "analyst",
+        "associate", "coordinator", "supervisor", "superintendent", "founder",
+        "co-founder", "partner", "professor", "associate professor",
+        "assistant professor", "researcher", "fellow", "chairman", "chairwoman",
+        "chairperson", "secretary general", "secretary", "head", "lead",
+        "senior", "junior", "executive"
     )
 
     private val deptKeywords = listOf(
@@ -70,7 +73,25 @@ object CardExtractor {
         "unit", "team", "bureau", "office", "branch", "center", "centre",
         "laboratory", "lab", "sales", "marketing", "engineering", "finance",
         "human resources", "hr", "legal", "operations", "product", "design",
-        "customer success", "business development", "corporate affairs", "communications"
+        "customer success", "business development", "corporate affairs", "communications",
+        "cooperation"
+    )
+
+    private val addressKeywords = setOf(
+        "street", "st", "avenue", "ave", "road", "rd", "boulevard", "blvd",
+        "drive", "dr", "lane", "ln", "way", "court", "ct", "suite", "ste",
+        "building", "bldg", "floor", "fl", "chome", "ku", "shi", "ken",
+        "tokyo", "osaka", "kyoto", "yokohama", "nagoya", "fukuoka", "japan",
+        "usa", "uk", "singapore"
+    )
+
+    private val knownSecondLevelTlds = setOf(
+        "go", "co", "ac", "or", "ne", "ed", "gov", "edu", "org", "com", "net"
+    )
+
+    private val knownTopLevelTlds = setOf(
+        "jp", "uk", "us", "ca", "au", "de", "fr", "sg", "in", "kr", "cn",
+        "com", "net", "org", "edu", "gov", "io", "ai", "co"
     )
 
     private fun logSanitizedCard(stage: String, card: ScannedCard) {
@@ -110,7 +131,7 @@ object CardExtractor {
         val qrCard = qrPayloads.firstNotNullOfOrNull { parseQrPayloadToCard(it) }
 
         val baseCard = if (apiKey.isNotBlank() && frontBitmap != null) {
-            Log.d(TAG, "Starting Gemini extraction (hasBack=\${backBitmap != null})")
+            Log.d(TAG, "Starting Gemini extraction (hasBack=${backBitmap != null})")
             try {
                 val aiCard = extractWithGemini(
                     frontBitmap = frontBitmap,
@@ -130,7 +151,7 @@ object CardExtractor {
                     extractOfflineCombined(context, frontBitmap, backBitmap, frontPath, backPath)
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Gemini failed (\${e.message}); falling back to offline OCR")
+                Log.w(TAG, "Gemini failed (${e.message}); falling back to offline OCR")
                 extractOfflineCombined(context, frontBitmap, backBitmap, frontPath, backPath)
             }
         } else {
@@ -243,7 +264,7 @@ object CardExtractor {
                             company = orgParts[0]
                         }
                         if (orgParts.size > 1 && department.isEmpty()) {
-                            department = orgParts.drop(1).joinToString(" • ")
+                            department = orgParts.drop(1).joinToString(" � ")
                         }
                     }
                     keyPart == "TITLE" || keyPart.startsWith("TITLE;") -> {
@@ -370,7 +391,7 @@ object CardExtractor {
             val rawSummary = allPayloads.joinToString(" | ")
             if (rawSummary.isNotBlank() && !contains(rawSummary)) {
                 if (isNotEmpty()) append("\n")
-                append("QR Data: \$rawSummary")
+                append("QR Data: $rawSummary")
             }
         }
 
@@ -385,14 +406,14 @@ object CardExtractor {
             website = card.website.ifBlank { qr.website },
             address = card.address.ifBlank { qr.address },
             notes = mergedNotes,
-            extractionMethod = "\${card.extractionMethod} + QR"
+            extractionMethod = "${card.extractionMethod} + QR"
         )
     }
 
     private fun copyUriToInternalFile(context: Context, uri: Uri): String {
         return try {
             val dir = File(context.filesDir, "scanned_cards").apply { mkdirs() }
-            val dest = File(dir, "card_\${UUID.randomUUID()}.jpg")
+            val dest = File(dir, "card_${UUID.randomUUID()}.jpg")
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(dest).use { output -> input.copyTo(output) }
             }
@@ -414,21 +435,21 @@ object CardExtractor {
             Examine the card image(s) carefully from top to bottom and left to right, accounting for logos, stylized fonts, columns, and front/back layout.
 
             Field rules:
-            - fullName: The individual cardholder's personal name ONLY (e.g., "Jane Cooper", "Michael O'Connor"). Never put a company name, brand, logo text, slogan, job title, department, email, or phone number in fullName. Leave as "" if no human name is clearly shown.
-            - company: The primary organization, company, or institution name (e.g., "Acme Corp.", "Northwind Partners"). Often appears at the top, near a logo, or in email domains/addresses.
-            - department: The specific team, division, business unit, or group (e.g., "Enterprise Sales", "Platform Engineering"). Keep separate from company and jobTitle when possible.
-            - jobTitle: The person's role or title (e.g., "Senior Product Manager", "Principal Architect"). Do not put company names here.
-            - mobilePhone: Mobile or cell number only (labels like Mobile, Cell, M, or cellular numbers when distinct from office/landline).
-            - workPhone: Primary office, direct, or landline number (labels like Tel, Office, Direct, Phone, T).
-            - fax: Fax number only (labels like Fax or F). Do not duplicate workPhone or mobilePhone here.
-            - email: Primary email address only (without "mailto:"). Put extra email addresses in notes.
-            - website: Primary website URL only (e.g., "https://example.com" or "www.example.com"). Do not put email addresses here.
-            - address: Physical street or mailing address if visible.
-            - notes: Put secondary phone/email entries, branch/office locations, taglines, QR/social handles, or relevant back-side details that do not fit the primary fields.
+- fullName: The individual cardholder's personal name ONLY (e.g., "Jane Cooper", "Michael O'Connor"). Never put a company name, brand, logo text, slogan, job title, department, email, or phone number in fullName. Leave as "" if no human name is clearly shown.
+- company: The primary organization, company, or institution name (e.g., "Acme Corp.", "Northwind Partners"). Often appears at the top, near a logo, or in email domains/addresses.
+- department: The specific team, division, business unit, or group (e.g., "Enterprise Sales", "Platform Engineering"). Keep separate from company and jobTitle when possible.
+- jobTitle: The person's role or title (e.g., "Senior Product Manager", "Principal Architect"). Do not put company names here.
+- mobilePhone: Mobile or cell number only (labels like Mobile, Cell, M, or cellular numbers when distinct from office/landline).
+- workPhone: Primary office, direct, or landline number (labels like Tel, Office, Direct, Phone, T).
+- fax: Fax number only (labels like Fax or F). Do not duplicate workPhone or mobilePhone here.
+- email: Primary email address only (without "mailto:"). Put extra email addresses in notes.
+- website: Primary website URL only (e.g., "https://example.com" or "www.example.com"). Do not put email addresses here.
+- address: Physical street or mailing address if visible.
+- notes: Put secondary phone/email entries, branch/office locations, taglines, QR/social handles, or relevant back-side details that do not fit the primary fields.
 
             Accuracy rules:
-            - Extract only what is visibly supported by the image(s); never guess or invent missing details.
-            - If both front and back images are provided, combine complementary details cleanly and avoid duplicating identical values.
+- Extract only what is visibly supported by the image(s); never guess or invent missing details.
+- If both front and back images are provided, combine complementary details cleanly and avoid duplicating identical values.
 
             Return ONLY a single valid JSON object with these exact keys:
             fullName, jobTitle, department, company, workPhone, mobilePhone, fax, email, website, address, notes
@@ -452,7 +473,7 @@ object CardExtractor {
         }
 
         val endpoint = URL(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=\$apiKey"
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
         )
         val conn = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -491,6 +512,55 @@ object CardExtractor {
         return trimmed.substring(start, end + 1)
     }
 
+    private fun cleanEmailToken(raw: String): String {
+        if (raw.isBlank()) return ""
+        val afterLabel = Regex("(?i)(?:e-?mail|email|mail)\\s*[:\\-]?\\s*(.+)")
+            .find(raw)?.groupValues?.get(1) ?: raw
+
+        val slice = afterLabel
+            .split(Regex("(?i)\\b(?:tel|phone|mob|mobile|fax|http|https|www\\.)\\b"))
+            .firstOrNull() ?: afterLabel
+
+        var normalized = slice
+            .removePrefix("mailto:")
+            .removePrefix("MAILTO:")
+            .trim()
+            .replace(Regex("\\s*@\\s*"), "@")
+            .replace(Regex("\\s*\\.\\s*"), ".")
+
+        normalized = normalized.replace(Regex("(\\.[A-Za-z]{2,4})\\s+([A-Za-z]{2,4})\\b")) { m ->
+            val firstPart = m.groupValues[1].removePrefix(".").lowercase()
+            val secondPart = m.groupValues[2].lowercase()
+            if (firstPart in knownSecondLevelTlds || secondPart in knownTopLevelTlds) {
+                ".$firstPart.$secondPart"
+            } else {
+                m.value
+            }
+        }
+
+        val candidate = Regex("[A-Za-z0-9._%+\\-\\s]+@[A-Za-z0-9.\\-\\s]+")
+            .find(normalized)
+            ?.value
+            ?.replace(Regex("\\s+"), "")
+            ?.trim(',', ';', ':', ')', '(', ']', '[', '"', '\'')
+            ?.lowercase()
+            ?.trimEnd('.')
+            ?: return ""
+
+        val validEmail = Regex("^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$")
+        return if (validEmail.matches(candidate)) candidate else ""
+    }
+
+    private fun isPostalCodeNumber(token: String, line: String): Boolean {
+        val trimmed = token.trim()
+        val hasPhoneLabel = Regex("(?i)\\b(tel|phone|mob|mobile|fax|call|e-?mail)\\b").containsMatchIn(line)
+        if (hasPhoneLabel) return false
+
+        if (Regex("^\\d{3}-\\d{4}$").matches(trimmed)) return true
+        if (Regex("^\\d{5}(?:-\\d{4})?$").matches(trimmed)) return true
+        return false
+    }
+
     private fun sanitizeExtractedCard(card: ScannedCard): ScannedCard {
         fun cleanSingleLine(value: String): String =
             value.replace(Regex("\\s+"), " ").trim()
@@ -499,11 +569,7 @@ object CardExtractor {
         val rawCompany = cleanSingleLine(card.company)
         val rawTitle = cleanSingleLine(card.jobTitle)
         val rawDept = cleanSingleLine(card.department)
-        val cleanEmail = card.email
-            .trim()
-            .removePrefix("mailto:")
-            .removePrefix("MAILTO:")
-            .replace(Regex("\\s+"), "")
+        val cleanedEmail = cleanEmailToken(card.email)
         val cleanWebsite = card.website
             .trim()
             .replace(Regex("\\s+"), "")
@@ -519,8 +585,8 @@ object CardExtractor {
                 )
 
         val finalCompany = when {
-            rawCompany.isNotEmpty() -> rawCompany
-            rawName.isNotEmpty() && looksLikeOrganization(rawName) -> rawName
+            rawCompany.isNotEmpty() -> rawCompany.trimEnd(',')
+            rawName.isNotEmpty() && looksLikeOrganization(rawName) -> rawName.trimEnd(',')
             else -> ""
         }
 
@@ -532,16 +598,17 @@ object CardExtractor {
             }
             ""
         } else {
-            rawName
+            rawName.trimEnd(',')
         }
 
-        val finalDept = if (rawDept.isNotEmpty() && rawDept.equals(finalCompany, ignoreCase = true)) {
-            ""
-        } else {
-            rawDept
+        val finalDept = rawDept.trimEnd(',').let { dept ->
+            if (dept.isNotEmpty() && dept.equals(finalCompany, ignoreCase = true)) "" else dept
         }
 
-        val cleanWorkPhone = cleanSingleLine(card.workPhone).removePrefix("tel:").removePrefix("TEL:").trim()
+        val cleanWorkPhone = cleanSingleLine(card.workPhone)
+            .removePrefix("tel:").removePrefix("TEL:").trim()
+            .takeIf { it.isNotEmpty() && !isPostalCodeNumber(it, cleanSingleLine(card.address)) }
+            .orEmpty()
         val cleanMobilePhone = cleanSingleLine(card.mobilePhone).removePrefix("tel:").removePrefix("TEL:").trim()
         val cleanFax = cleanSingleLine(card.fax).removePrefix("fax:").removePrefix("FAX:").trim()
 
@@ -558,15 +625,15 @@ object CardExtractor {
 
         return card.copy(
             fullName = finalName,
-            jobTitle = rawTitle,
+            jobTitle = rawTitle.trimEnd(','),
             department = finalDept,
             company = finalCompany,
             workPhone = cleanWorkPhone,
             mobilePhone = cleanMobilePhone,
             fax = cleanFax,
-            email = cleanEmail,
+            email = cleanedEmail,
             website = cleanWebsite,
-            address = cleanSingleLine(card.address),
+            address = cleanSingleLine(card.address).trimEnd(','),
             notes = finalNotes
         )
     }
@@ -610,9 +677,20 @@ object CardExtractor {
         }
     }
 
+    private fun looksLikeAddressLine(line: String): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) return false
+        val hasPostal = Regex("""\b\d{3}-\d{4}\b|\b\d{5}(?:-\d{4})?\b""").containsMatchIn(trimmed)
+        val hasBlockDash = Regex("""\b\d+[\-�]\d+(?:[\-�]\d+)?\b""").containsMatchIn(trimmed)
+        val keywordHits = addressKeywords.count { kw ->
+            Regex("""\b${Regex.escape(kw)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)
+        }
+        return hasPostal || keywordHits >= 2 || (hasBlockDash && keywordHits >= 1)
+    }
+
     private fun looksLikePersonName(text: String): Boolean {
-        val trimmed = text.trim()
-        if (trimmed.length !in 2..36) return false
+        val trimmed = text.trim().trimEnd(',')
+        if (trimmed.length !in 2..40) return false
         if (trimmed.any { it.isDigit() }) return false
         if (trimmed.contains("@") || trimmed.contains("http", ignoreCase = true) ||
             trimmed.contains("www.", ignoreCase = true) ||
@@ -620,17 +698,19 @@ object CardExtractor {
         ) {
             return false
         }
-        if (looksLikeOrganization(trimmed) || looksLikeJobTitle(trimmed) || looksLikeDepartment(trimmed)) {
+        if (looksLikeAddressLine(trimmed) || looksLikeOrganization(trimmed) ||
+            looksLikeJobTitle(trimmed) || looksLikeDepartment(trimmed)
+        ) {
             return false
         }
 
         val latinWords = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
         val allLatin = trimmed.all { ch -> ch.isLetter() || ch == ' ' || ch == '-' || ch == '\'' || ch == '.' }
         if (!allLatin) return false
-        if (latinWords.size !in 1..4) return false
+        if (latinWords.size !in 2..4) return false
 
-        val allUpper = trimmed == trimmed.uppercase() && trimmed.any { it.isLetter() }
-        if (allUpper && latinWords.size >= 2) return false
+        val lastLower = latinWords.last().lowercase()
+        if (lastLower == "and" || lastLower == "&" || lastLower == "of") return false
 
         return true
     }
@@ -862,8 +942,9 @@ object CardExtractor {
         val lines = allItems.map { it.first }
         val allJoined = lines.joinToString("\n")
 
-        val emailRegex = Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE)
-        val allEmails = emailRegex.findAll(allJoined).map { it.value }.distinct().toList()
+        val allEmails = lines
+            .mapNotNull { cleanEmailToken(it).takeIf { e -> e.isNotEmpty() } }
+            .distinct()
         val email = allEmails.firstOrNull().orEmpty()
 
         val websiteRegex = Regex(
@@ -872,7 +953,7 @@ object CardExtractor {
         )
         val website = websiteRegex.find(allJoined)?.value?.trimEnd('.', ',', ';').orEmpty()
 
-        val numberRegex = Regex("""\+?\d[\d\s()./-]{6,}\d""")
+        val numberRegex = Regex("""\+?\d[\d\s()./-]{5,}\d""")
 
         var workPhone = ""
         var mobilePhone = ""
@@ -880,11 +961,14 @@ object CardExtractor {
         val extraPhones = mutableListOf<String>()
 
         for (line in lines) {
-            val matches = numberRegex.findAll(line).map { it.value.trim() }.toList()
+            val beforeEmail = line.split(Regex("(?i)\\be-?mail\\b")).firstOrNull().orEmpty()
+            val matches = numberRegex.findAll(beforeEmail).map { it.value.trim() }.toList()
             for (num in matches) {
                 val digits = num.count { it.isDigit() }
                 if (digits < 7) continue
-                val lower = line.lowercase()
+                if (isPostalCodeNumber(num, beforeEmail)) continue
+
+                val lower = beforeEmail.lowercase()
                 when {
                     lower.contains("fax") || Regex("""\bf\b""", RegexOption.IGNORE_CASE).containsMatchIn(lower) -> {
                         if (fax.isEmpty()) fax = num else extraPhones.add("Fax: $num")
@@ -900,22 +984,30 @@ object CardExtractor {
             }
         }
 
-        val addressRegex = Regex(
-            """\d+\s+[A-Za-z0-9.\s]+(Street|St\.|Avenue|Ave\.|Road|Rd\.|Boulevard|Blvd\.|Drive|Dr\.|Lane|Ln\.|Way|Court|Ct\.|Suite|Ste\.|Building|Bldg|Floor)""",
-            RegexOption.IGNORE_CASE
-        )
-
-        val addressLines = lines.filter { addressRegex.containsMatchIn(it) }
-        val address = addressLines.joinToString(" ")
+        val addressLines = lines.filter { looksLikeAddressLine(it) }
+        val address = addressLines.joinToString(", ") { line ->
+            line.split(Regex("(?i)\\b(?:tel|phone|e-?mail|email|fax)\\b"))
+                .firstOrNull()
+                .orEmpty()
+                .trim()
+                .trimEnd(',')
+        }.trim()
 
         val company = lines.firstOrNull { l -> looksLikeOrganization(l) }
+            ?.trimEnd(',')
             ?: lines.firstOrNull()?.takeIf { first ->
                 !looksLikeJobTitle(first) && !looksLikeDepartment(first) && !looksLikePersonName(first)
-            }.orEmpty()
-        val jobTitle = lines.firstOrNull { l -> l != company && looksLikeJobTitle(l) }.orEmpty()
-        val department = lines.firstOrNull { l ->
-            l != company && l != jobTitle && looksLikeDepartment(l)
-        }.orEmpty()
+            }?.trimEnd(',').orEmpty()
+
+        val titleLines = lines.filter { l ->
+            l != company && l !in addressLines && looksLikeJobTitle(l)
+        }.map { it.trim().trimEnd(',') }.distinct()
+        val jobTitle = titleLines.joinToString(" ").replace(Regex("\\s+"), " ").trim()
+
+        val deptLines = lines.filter { l ->
+            l != company && l !in addressLines && l !in titleLines && looksLikeDepartment(l)
+        }.map { it.trim().trimEnd(',') }.distinct()
+        val department = deptLines.joinToString(", ").replace(Regex("\\s+"), " ").trim()
 
         val titleOrDeptIndices = lines.mapIndexedNotNull { idx, line ->
             if (line != company && (looksLikeJobTitle(line) || looksLikeDepartment(line))) idx else null
@@ -940,10 +1032,19 @@ object CardExtractor {
                 idx == 1 && minDist > 2 -> -10
                 else -> 0
             }
-            return proximityBonus + topHeaderPenalty + (height / 4)
+            val emailLocal = email.substringBefore("@", "").lowercase()
+            val emailMatchBonus = if (emailLocal.isNotEmpty() && text.lowercase().split(Regex("\\W+")).any { part ->
+                    part.length >= 3 && emailLocal.contains(part)
+                }
+            ) {
+                30
+            } else {
+                0
+            }
+            return proximityBonus + topHeaderPenalty + emailMatchBonus + (height / 4)
         }
 
-        val excluded = setOf(company, jobTitle, department) + addressLines.toSet()
+        val excluded = setOf(company) + titleLines.toSet() + deptLines.toSet() + addressLines.toSet()
         val candidateNames = allItems.filter { (text, _) ->
             text !in excluded && looksLikePersonName(text)
         }
@@ -951,6 +1052,7 @@ object CardExtractor {
         val chosenName = candidateNames
             .maxByOrNull { (text, height) -> nameScore(text, height) }
             ?.first
+            ?.trimEnd(',')
             .orEmpty()
 
         val notesBuilder = StringBuilder()

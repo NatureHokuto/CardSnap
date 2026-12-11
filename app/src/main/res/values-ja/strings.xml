@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CardSnap</string>
+    <string name="tab_scan">スキャン</string>
+    <string name="tab_my_qr">マイQR</string>
+    <string name="tab_settings">設定</string>
+
+    <string name="manual_button">手動入力</string>
+    <string name="capture_title">名刺スキャン</string>
+    <string name="reset_button">リセット</string>
+    <string name="tap_to_scan">タップしてスキャン</string>
+    <string name="mode_two_sided">表面＋裏面 有効</string>
+    <string name="mode_single_sided">片面モード</string>
+    <string name="front_captured">表面を読み取りました</string>
+    <string name="retake_front">表面を再撮影</string>
+    <string name="scan_back_side">裏面をスキャン</string>
+    <string name="back_captured">裏面を読み取りました</string>
+    <string name="retake_back">裏面を再撮影</string>
+    <string name="extract_card">名刺データを抽出</string>
+
+    <string name="extracted_cards_header">抽出済み名刺（%1$d件）</string>
+    <string name="clear_all">すべて削除</string>
+    <string name="sync_all">すべて同期</string>
+    <string name="unnamed_contact">名称未設定の連絡先</string>
+
+    <string name="edit_dialog_title">名刺データの確認・編集</string>
+    <string name="edit_dialog_subtitle">同期する前に項目を確認してください</string>
+    <string name="cancel">キャンセル</string>
+    <string name="save">保存</string>
+
+    <string name="sync_destination_title">同期先</string>
+    <string name="sync_destination_hint">ドロップダウンからアカウントを選択するか、メールアドレスを入力してください。</string>
+    <string name="refresh">更新</string>
+    <string name="select_or_enter_account">アカウントを選択または入力</string>
+    <string name="phone_contacts_default">端末の連絡先（デフォルト）</string>
+    <string name="capture_ai_title">スキャンとAI抽出</string>
+    <string name="two_sided_mode_label">両面モード</string>
+    <string name="two_sided_mode_desc">抽出前に表面と裏面の両方をスキャンします</string>
+    <string name="gemini_api_key_label">Gemini APIキー</string>
+    <string name="save_configuration">設定を保存</string>
+    <string name="settings_saved">設定を保存しました。</string>
+</resources>

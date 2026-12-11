@@ -1,1 +1,42 @@
-<resources><string name="app_name">CardSnap</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CardSnap</string>
+    <string name="tab_scan">Scan</string>
+    <string name="tab_my_qr">My QR</string>
+    <string name="tab_settings">Settings</string>
+
+    <string name="manual_button">Manual</string>
+    <string name="capture_title">Business Card Capture</string>
+    <string name="reset_button">Reset</string>
+    <string name="tap_to_scan">Tap to Scan</string>
+    <string name="mode_two_sided">Front + Back Enabled</string>
+    <string name="mode_single_sided">Single-Sided Mode</string>
+    <string name="front_captured">Front side captured</string>
+    <string name="retake_front">Retake Front</string>
+    <string name="scan_back_side">Scan Back Side</string>
+    <string name="back_captured">Back side captured</string>
+    <string name="retake_back">Retake Back</string>
+    <string name="extract_card">Extract Card</string>
+
+    <string name="extracted_cards_header">Extracted Cards (%1$d)</string>
+    <string name="clear_all">Clear All</string>
+    <string name="sync_all">Sync All</string>
+    <string name="unnamed_contact">Unnamed Contact</string>
+
+    <string name="edit_dialog_title">Review &amp; Edit Card</string>
+    <string name="edit_dialog_subtitle">Verify fields before syncing to destination</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+
+    <string name="sync_destination_title">Sync Destination</string>
+    <string name="sync_destination_hint">Pick an account from the dropdown or enter an email.</string>
+    <string name="refresh">Refresh</string>
+    <string name="select_or_enter_account">Select or Enter Account</string>
+    <string name="phone_contacts_default">Phone Contacts (Default)</string>
+    <string name="capture_ai_title">Capture &amp; AI Extraction</string>
+    <string name="two_sided_mode_label">Two-Sided Mode</string>
+    <string name="two_sided_mode_desc">Capture front and back sides before extraction</string>
+    <string name="gemini_api_key_label">Gemini API Key</string>
+    <string name="save_configuration">Save Configuration</string>
+    <string name="settings_saved">Settings saved.</string>
+</resources>

@@ -3,6 +3,7 @@ package com.example.cardsnap
 import android.content.ContentProviderOperation
 import android.content.Context
 import android.provider.ContactsContract
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,6 +14,8 @@ data class SyncResult(
 )
 
 object ContactsSyncHelper {
+
+    private const val TAG = "CardSnapSync"
 
     /**
      * Discovers Google/Gmail accounts already syncing with Android Contacts
@@ -40,8 +43,10 @@ object ContactsSyncHelper {
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to query Google accounts: ${e.message}", e)
         }
+        Log.d(TAG, "Available Google accounts: $accounts")
         return accounts.toList()
     }
 
@@ -58,16 +63,20 @@ object ContactsSyncHelper {
 
         val accountName = gmailAccount.takeIf { it.isNotBlank() }
         val accountType = if (accountName != null) "com.google" else null
+        Log.d(TAG, "Starting sync: cards=${cards.size}, account=${accountName ?: "<default/local>"}, skipDuplicates=$skipDuplicates")
 
         for (card in cards) {
             if (card.fullName.isBlank() && card.email.isBlank() &&
                 card.workPhone.isBlank() && card.mobilePhone.isBlank() && card.company.isBlank()
             ) {
+                Log.w(TAG, "Skip empty card id=${card.id}")
                 failed++
                 continue
             }
 
-            if (skipDuplicates && contactAlreadyExists(context, card.email, card.mobilePhone.ifBlank { card.workPhone })) {
+            val lookupPhone = card.mobilePhone.ifBlank { card.workPhone }
+            if (skipDuplicates && contactAlreadyExists(context, card.email, lookupPhone)) {
+                Log.d(TAG, "Duplicate matched id=${card.id} name=${card.fullName} email=${card.email} phone=$lookupPhone")
                 skipped++
                 syncedCardIds.add(card.id)
                 continue
@@ -75,15 +84,19 @@ object ContactsSyncHelper {
 
             try {
                 val ops = buildContactOperations(card, accountName, accountType)
-                context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+                val results = context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
                 inserted++
                 syncedCardIds.add(card.id)
+                Log.d(TAG, "Inserted contact id=${card.id} name=${card.fullName} ops=${ops.size} results=${results.size}")
             } catch (e: Exception) {
                 failed++
+                Log.e(TAG, "Failed inserting card id=${card.id} name=${card.fullName}: ${e.message}", e)
             }
         }
 
-        Pair(SyncResult(inserted, skipped, failed), syncedCardIds)
+        val summary = SyncResult(inserted, skipped, failed)
+        Log.d(TAG, "Sync complete: inserted=$inserted, skipped=$skipped, failed=$failed, syncedIds=${syncedCardIds.size}")
+        Pair(summary, syncedCardIds)
     }
 
     private fun contactAlreadyExists(context: Context, email: String, phone: String): Boolean {
@@ -127,7 +140,6 @@ object ContactsSyncHelper {
                 .build()
         )
 
-        // Name + Phonetic Name (Furigana)
         if (card.fullName.isNotBlank() || card.phoneticName.isNotBlank()) {
             ops.add(
                 ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
@@ -142,7 +154,6 @@ object ContactsSyncHelper {
             )
         }
 
-        // Organization + Department + Job Title
         if (card.company.isNotBlank() || card.department.isNotBlank() || card.jobTitle.isNotBlank()) {
             ops.add(
                 ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
@@ -162,20 +173,16 @@ object ContactsSyncHelper {
             )
         }
 
-        // Work Phone
         if (card.workPhone.isNotBlank()) {
             ops.add(phoneOp(rawIndex, card.workPhone, ContactsContract.CommonDataKinds.Phone.TYPE_WORK))
         }
-        // Mobile Phone
         if (card.mobilePhone.isNotBlank()) {
             ops.add(phoneOp(rawIndex, card.mobilePhone, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE))
         }
-        // Work Fax
         if (card.fax.isNotBlank()) {
             ops.add(phoneOp(rawIndex, card.fax, ContactsContract.CommonDataKinds.Phone.TYPE_FAX_WORK))
         }
 
-        // Email
         if (card.email.isNotBlank()) {
             ops.add(
                 ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
@@ -193,7 +200,6 @@ object ContactsSyncHelper {
             )
         }
 
-        // Proper Website URL field (no longer dumped into Notes!)
         if (card.website.isNotBlank()) {
             ops.add(
                 ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
@@ -211,7 +217,6 @@ object ContactsSyncHelper {
             )
         }
 
-        // Work Postal Address
         if (card.address.isNotBlank()) {
             ops.add(
                 ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
@@ -229,7 +234,6 @@ object ContactsSyncHelper {
             )
         }
 
-        // Notes
         if (card.notes.isNotBlank()) {
             ops.add(
                 ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
