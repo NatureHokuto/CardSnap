@@ -57,7 +57,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -81,8 +80,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -395,55 +392,32 @@ fun CardSnapApp(
         }
     }
 
+    val headerTitle = uiContext.getString(R.string.app_name)
+    val headerCaption = uiContext.getString(R.string.app_caption)
+
     Scaffold(
         containerColor = CardSnapColors.ScreenBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "CardSnap",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = Color.White
-                        )
-                        Text(
-                            text = when (selectedTab) {
-                                0 -> "${stagedCards.size} • ${if (apiKey.isNotBlank()) "AI + OCR" else "Offline OCR"}"
-                                1 -> uiText(activeLanguage, "Digital vCard QR Pass", "デジタルvCard QRパス")
-                                else -> uiText(activeLanguage, "Destination & OCR Settings", "同期先・OCR設定")
-                            },
-                            fontSize = 12.sp,
-                            color = CardSnapColors.TealContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    TextButton(
-                        onClick = onToggleLanguage,
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
-                    ) {
+            MeishiTopHeader(
+                title = headerTitle,
+                caption = headerCaption,
+                trailingContent = {
+                    TextButton(onClick = onToggleLanguage) {
                         Icon(
                             imageVector = Icons.Default.Language,
                             contentDescription = "Language",
-                            tint = CardSnapColors.TealContainer,
+                            tint = CardSnapColors.TealPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = if (activeLanguage == "ja") "EN" else "日本語",
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = CardSnapColors.NavyPrimary
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = CardSnapColors.NavyPrimary,
-                    titleContentColor = Color.White,
-                    actionIconContentColor = Color.White
-                )
+                }
             )
         },
         bottomBar = {
