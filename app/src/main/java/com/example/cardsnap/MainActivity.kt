@@ -499,11 +499,7 @@ fun CardSnapApp(
             isProcessingScan = false
             processingProgress = ""
             snackbarHostState.showSnackbar(
-                uiText(
-                    activeLanguage,
-                    "Card extracted and ready in Scan list.",
-                    "名刺データを抽出し、スキャン一覧に追加しました。"
-                )
+                uiText(activeLanguage, "Card extracted and ready in Scan list.", "名刺データを抽出し、スキャン一覧に追加しました。")
             )
         }
     }
@@ -930,38 +926,27 @@ fun QueueScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text(
-                                    text = uiText(lang, "Business Card Scanner", "名刺スキャナー"),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CardSnapColors.NavyPrimary
-                                )
-                                Text(
-                                    text = if (isPro) {
-                                        uiText(lang, "Capture front and back sides", "表面と裏面をスキャン")
-                                    } else {
-                                        uiText(lang, "Front scan • Backside is Pro", "表面スキャン • 裏面はPro機能")
-                                    },
-                                    fontSize = 12.sp,
-                                    color = CardSnapColors.TextSecondary
-                                )
-                            }
+                            Text(
+                                text = uiText(lang, "Business Card Capture", "名刺スキャン"),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CardSnapColors.NavyPrimary
+                            )
                             if (frontUri != null || backUri != null) {
                                 TextButton(
                                     onClick = onClearSidesClick,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                 ) {
                                     Text(
-                                        text = uiText(lang, "Reset All", "すべてリセット"),
+                                        text = uiText(lang, "Reset", "リセット"),
                                         color = CardSnapColors.TealDark,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -970,22 +955,20 @@ fun QueueScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (frontUri != null) CardSnapColors.TealContainer.copy(alpha = 0.3f) else CardSnapColors.SubtleSurface,
-                                border = navyTealBorder(if (frontUri != null) CardSnapColors.TealPrimary else CardSnapColors.BorderOutline),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable(enabled = !isProcessingScan) { onScanFrontClick() }
+                        if (frontUri == null) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                Button(
+                                    onClick = onScanFrontClick,
+                                    enabled = !isProcessingScan,
+                                    colors = tealButtonColors(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
                                 ) {
                                     if (frontUri == null) {
                                         Icon(

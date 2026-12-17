@@ -146,7 +146,7 @@ fun InAppQrScannerDialog(
                 }
                 Column {
                     Text(
-                        text = "CardSnap Pro QR Scan",
+                        text = "Meishi Reader Pro QR Scan",
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
                         color = CardSnapColors.NavyPrimary
