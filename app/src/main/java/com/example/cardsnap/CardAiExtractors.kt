@@ -160,7 +160,7 @@ suspend fun extractWithOpenAi(
                 )
             )
 
-        val conn = (URL("[https://api.openai.com/v1/chat/completions](https://api.openai.com/v1/chat/completions)").openConnection() as HttpURLConnection).apply {
+        val conn = (URL("https://api.openai.com/v1/chat/completions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 45_000
@@ -180,7 +180,7 @@ suspend fun extractWithOpenAi(
             .orEmpty()
         conn.disconnect()
 
-        check(code in 200..299) { "OpenAI API error ($code): $responseBody" }
+        check(code in 200..299) { "OpenAI API error ($code)" }
 
         val root = JSONObject(responseBody)
         val contentText = root.optJSONArray("choices")
@@ -241,7 +241,7 @@ suspend fun extractWithClaude(
                 )
             )
 
-        val conn = (URL("[https://api.anthropic.com/v1/messages](https://api.anthropic.com/v1/messages)").openConnection() as HttpURLConnection).apply {
+        val conn = (URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 45_000
@@ -262,7 +262,7 @@ suspend fun extractWithClaude(
             .orEmpty()
         conn.disconnect()
 
-        check(code in 200..299) { "Claude API error ($code): $responseBody" }
+        check(code in 200..299) { "Claude API error ($code)" }
 
         val root = JSONObject(responseBody)
         val contentBlocks = root.optJSONArray("content")
@@ -282,39 +282,71 @@ suspend fun extractWithClaude(
     }
 }
 
+data class AiExtractionResult(
+    val card: ScannedCard,
+    val cloudSuccess: Boolean
+)
+
+suspend fun executeWithCloudFallback(
+    cloudCall: suspend () -> ScannedCard,
+    offlineCall: suspend () -> ScannedCard
+): AiExtractionResult {
+    return try {
+        val card = cloudCall()
+        AiExtractionResult(card, true)
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        val fallback = offlineCall()
+        AiExtractionResult(
+            fallback.copy(extractionMethod = "Offline OCR (Cloud Failed)"),
+            false
+        )
+    }
+}
+
 suspend fun extractCardWithProvider(
     context: Context,
     provider: CardAiProvider,
     frontUri: Uri,
     backUri: Uri? = null,
     apiKey: String
-): ScannedCard {
-    val result: Result<ScannedCard> = when (provider) {
-        CardAiProvider.OPENAI -> extractWithOpenAi(
-            context = context,
-            frontUri = frontUri,
-            backUri = backUri,
-            apiKey = apiKey
-        )
+): AiExtractionResult = withContext(Dispatchers.IO) {
+    executeWithCloudFallback(
+        cloudCall = {
+            when (provider) {
+                CardAiProvider.OPENAI -> extractWithOpenAi(
+                    context = context,
+                    frontUri = frontUri,
+                    backUri = backUri,
+                    apiKey = apiKey
+                ).getOrThrow()
 
-        CardAiProvider.CLAUDE -> extractWithClaude(
-            context = context,
-            frontUri = frontUri,
-            backUri = backUri,
-            apiKey = apiKey
-        )
+                CardAiProvider.CLAUDE -> extractWithClaude(
+                    context = context,
+                    frontUri = frontUri,
+                    backUri = backUri,
+                    apiKey = apiKey
+                ).getOrThrow()
 
-        CardAiProvider.GEMINI -> Result.failure(
-            IllegalStateException("Delegate GEMINI branch to CardExtractor.processCardSides")
-        )
-    }
-
-    return result.getOrElse {
-        CardExtractor.processCardSides(
-            context = context,
-            frontUri = frontUri,
-            backUri = backUri,
-            apiKey = apiKey
-        )
-    }
+                CardAiProvider.GEMINI -> {
+                    require(apiKey.isNotBlank()) { "Gemini API key is empty" }
+                    CardExtractor.processCardSides(
+                        context = context,
+                        frontUri = frontUri,
+                        backUri = backUri,
+                        apiKey = apiKey
+                    )
+                }
+            }
+        },
+        offlineCall = {
+            // Offline call does not accept an API key
+            CardExtractor.processCardSides(
+                context = context,
+                frontUri = frontUri,
+                backUri = backUri,
+                apiKey = ""
+            )
+        }
+    )
 }

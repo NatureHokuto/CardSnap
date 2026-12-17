@@ -124,10 +124,12 @@ object CardExtractor {
         val backBitmap = if (backPath.isNotBlank()) BitmapFactory.decodeFile(backPath) else null
 
         val qrPayloads = mutableListOf<String>()
-        qrPayloads.addAll(scanBarcodesFromUri(context, frontUri))
-        if (backUri != null) {
-            qrPayloads.addAll(scanBarcodesFromUri(context, backUri))
-        }
+        try {
+            qrPayloads.addAll(scanBarcodesFromUri(context, frontUri))
+            if (backUri != null) {
+                qrPayloads.addAll(scanBarcodesFromUri(context, backUri))
+            }
+        } catch (_: Exception) {}
         val qrCard = qrPayloads.firstNotNullOfOrNull { parseQrPayloadToCard(it) }
 
         val baseCard = if (apiKey.isNotBlank() && frontBitmap != null) {
@@ -147,12 +149,15 @@ object CardExtractor {
                     logSanitizedCard("Gemini", sanitized)
                     sanitized
                 } else {
-                    Log.w(TAG, "Gemini returned null; falling back to offline OCR")
-                    extractOfflineCombined(context, frontBitmap, backBitmap, frontPath, backPath)
+                    if (frontPath.isNotBlank()) File(frontPath).delete()
+                    if (backPath.isNotBlank()) File(backPath).delete()
+                    error("Gemini returned null response")
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Gemini failed (${e.message}); falling back to offline OCR")
-                extractOfflineCombined(context, frontBitmap, backBitmap, frontPath, backPath)
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (frontPath.isNotBlank()) File(frontPath).delete()
+                if (backPath.isNotBlank()) File(backPath).delete()
+                throw e
             }
         } else {
             Log.d(TAG, "API key blank or front bitmap null; running offline OCR")

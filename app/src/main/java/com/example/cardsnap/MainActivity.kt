@@ -488,21 +488,25 @@ fun CardSnapApp(
                     "表面のデータを抽出中（${provider.displayName}）..."
                 )
             }
-            val card = extractCardWithProvider(
+            val extractionResult = extractCardWithProvider(
                 context = appContext,
                 provider = provider,
                 frontUri = front,
                 backUri = back,
                 apiKey = activeKey
             )
+            val card = extractionResult.card
             updateCards(listOf(card) + stagedCards)
             pendingFrontUri = null
             pendingBackUri = null
             isProcessingScan = false
             processingProgress = ""
-            snackbarHostState.showSnackbar(
+            val message = if (extractionResult.cloudSuccess) {
                 uiText(activeLanguage, "Card extracted and ready in Scan list.", "名刺データを抽出し、スキャン一覧に追加しました。")
-            )
+            } else {
+                uiText(activeLanguage, "Cloud extraction failed. Fell back to offline OCR.", "クラウド抽出に失敗しました。オフラインOCRにフォールバックしました。")
+            }
+            snackbarHostState.showSnackbar(message)
         }
     }
 
