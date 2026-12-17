@@ -65,6 +65,17 @@ data class UserProfile(
     }
 }
 
+enum class CardAiProvider(val storageValue: String, val displayName: String) {
+    GEMINI("gemini", "Gemini"),
+    OPENAI("openai", "OpenAI (ChatGPT)"),
+    CLAUDE("claude", "Claude");
+
+    companion object {
+        fun fromStorage(value: String?): CardAiProvider =
+            entries.firstOrNull { it.storageValue.equals(value, ignoreCase = true) } ?: GEMINI
+    }
+}
+
 class LocalStorage(context: Context) {
     private val prefs = context.getSharedPreferences("cardsnap_pro_prefs", Context.MODE_PRIVATE)
     private val gson = Gson()
@@ -96,6 +107,11 @@ class LocalStorage(context: Context) {
         prefs.edit().putString("user_profile", gson.toJson(profile)).apply()
     }
 
+
+    var isProUnlocked: Boolean
+        get() = prefs.getBoolean("pro_unlocked", false)
+        set(value) = prefs.edit().putBoolean("pro_unlocked", value).apply()
+
     var twoSidedMode: Boolean
         get() = prefs.getBoolean("two_sided_mode", true)
         set(value) = prefs.edit().putBoolean("two_sided_mode", value).apply()
@@ -103,6 +119,20 @@ class LocalStorage(context: Context) {
     var geminiApiKey: String
         get() = prefs.getString("gemini_api_key", "") ?: ""
         set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
+
+    var aiProvider: CardAiProvider
+        get() = CardAiProvider.fromStorage(
+            prefs.getString("ai_provider", CardAiProvider.GEMINI.storageValue)
+        )
+        set(value) = prefs.edit().putString("ai_provider", value.storageValue).apply()
+
+    var openAiApiKey: String
+        get() = prefs.getString("openai_api_key", "") ?: ""
+        set(value) = prefs.edit().putString("openai_api_key", value.trim()).apply()
+
+    var claudeApiKey: String
+        get() = prefs.getString("claude_api_key", "") ?: ""
+        set(value) = prefs.edit().putString("claude_api_key", value.trim()).apply()
 
     var targetGmailAccount: String
         get() = prefs.getString("target_gmail", "") ?: ""

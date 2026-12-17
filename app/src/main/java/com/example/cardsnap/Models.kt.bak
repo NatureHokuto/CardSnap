@@ -1,0 +1,110 @@
+package com.example.cardsnap
+
+import android.content.Context
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import java.util.UUID
+
+data class ScannedCard(
+    val id: String = UUID.randomUUID().toString(),
+    val fullName: String = "",
+    val phoneticName: String = "",
+    val jobTitle: String = "",
+    val department: String = "",
+    val company: String = "",
+    val workPhone: String = "",
+    val mobilePhone: String = "",
+    val fax: String = "",
+    val email: String = "",
+    val website: String = "",
+    val address: String = "",
+    val japaneseAddress: String = "",
+    val notes: String = "",
+    val imagePath: String = "",
+    val backImagePath: String = "",
+    val extractionMethod: String = "AI",
+    val scannedAt: Long = System.currentTimeMillis()
+)
+
+data class UserProfile(
+    val fullName: String = "",
+    val jobTitle: String = "",
+    val department: String = "",
+    val company: String = "",
+    val phone: String = "",
+    val mobile: String = "",
+    val email: String = "",
+    val website: String = "",
+    val address: String = ""
+) {
+    fun toVCard(): String {
+        return buildString {
+            appendLine("BEGIN:VCARD")
+            appendLine("VERSION:3.0")
+            if (fullName.isNotBlank()) {
+                appendLine("FN:${fullName.trim()}")
+                appendLine("N:${fullName.trim()};;;;")
+            }
+            if (company.isNotBlank() || department.isNotBlank()) {
+                val org = listOf(company.trim(), department.trim())
+                    .filter { it.isNotBlank() }
+                    .joinToString(";")
+                appendLine("ORG:$org")
+            }
+            if (jobTitle.isNotBlank()) appendLine("TITLE:${jobTitle.trim()}")
+            if (mobile.isNotBlank()) appendLine("TEL;TYPE=CELL:${mobile.trim()}")
+            if (phone.isNotBlank()) appendLine("TEL;TYPE=WORK,VOICE:${phone.trim()}")
+            if (email.isNotBlank()) appendLine("EMAIL;TYPE=PREF,INTERNET:${email.trim()}")
+            if (website.isNotBlank()) appendLine("URL:${website.trim()}")
+            if (address.isNotBlank()) {
+                val cleanAddr = address.replace("\n", ", ").trim()
+                appendLine("ADR;TYPE=WORK:;;$cleanAddr;;;;")
+            }
+            append("END:VCARD")
+        }
+    }
+}
+
+class LocalStorage(context: Context) {
+    private val prefs = context.getSharedPreferences("cardsnap_pro_prefs", Context.MODE_PRIVATE)
+    private val gson = Gson()
+
+    fun getStagedCards(): List<ScannedCard> {
+        val json = prefs.getString("staged_cards", null) ?: return emptyList()
+        return try {
+            val type = object : TypeToken<List<ScannedCard>>() {}.type
+            gson.fromJson(json, type) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveStagedCards(cards: List<ScannedCard>) {
+        prefs.edit().putString("staged_cards", gson.toJson(cards)).apply()
+    }
+
+    fun getUserProfile(): UserProfile {
+        val json = prefs.getString("user_profile", null) ?: return UserProfile()
+        return try {
+            gson.fromJson(json, UserProfile::class.java) ?: UserProfile()
+        } catch (_: Exception) {
+            UserProfile()
+        }
+    }
+
+    fun saveUserProfile(profile: UserProfile) {
+        prefs.edit().putString("user_profile", gson.toJson(profile)).apply()
+    }
+
+    var twoSidedMode: Boolean
+        get() = prefs.getBoolean("two_sided_mode", true)
+        set(value) = prefs.edit().putBoolean("two_sided_mode", value).apply()
+
+    var geminiApiKey: String
+        get() = prefs.getString("gemini_api_key", "") ?: ""
+        set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
+
+    var targetGmailAccount: String
+        get() = prefs.getString("target_gmail", "") ?: ""
+        set(value) = prefs.edit().putString("target_gmail", value.trim()).apply()
+}
