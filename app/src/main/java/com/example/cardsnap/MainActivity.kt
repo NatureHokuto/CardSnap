@@ -970,24 +970,20 @@ fun QueueScreen(
                                         .fillMaxWidth()
                                         .height(48.dp)
                                 ) {
-                                    if (frontUri == null) {
-                                        Icon(
-                                            imageVector = Icons.Default.CameraAlt,
-                                            contentDescription = null,
-                                            tint = CardSnapColors.TealPrimary,
-                                            modifier = Modifier.size(28.dp)
-                                        )
-                                        Text(
-                                            text = uiText(lang, "Scan Front", "表面をスキャン"),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary
-                                        )
-                                        Text(
-                                            text = uiText(lang, "Required", "必須"),
-                                            fontSize = 10.sp,
-                                            color = CardSnapColors.TextSecondary
-                                        )
+                                    Icon(
+                                        imageVector = Icons.Default.CameraAlt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = uiText(lang, "Tap to Scan", "タップしてスキャン"),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    text = if (isPro && twoSidedMode) {
+                                        uiText(lang, "Front + Back Enabled (Pro)", "表面＋裏面 有効（Pro）")
                                     } else {
                                         Icon(
                                             imageVector = Icons.Default.CheckCircle,
