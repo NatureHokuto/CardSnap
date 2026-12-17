@@ -985,25 +985,11 @@ fun QueueScreen(
                                     text = if (isPro && twoSidedMode) {
                                         uiText(lang, "Front + Back Enabled (Pro)", "表面＋裏面 有効（Pro）")
                                     } else {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = null,
-                                            tint = CardSnapColors.TealPrimary,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                        Text(
-                                            text = uiText(lang, "Front Captured", "表面取得済み"),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary
-                                        )
-                                        Text(
-                                            text = uiText(lang, "Tap to Retake", "タップして再撮影"),
-                                            fontSize = 10.sp,
-                                            color = CardSnapColors.TealDark
-                                        )
-                                    }
-                                }
+                                        uiText(lang, "Front-Side Scan Mode", "表面スキャンモード")
+                                    },
+                                    fontSize = 11.sp,
+                                    color = CardSnapColors.TextSecondary
+                                )
                             }
 
                             Surface(
