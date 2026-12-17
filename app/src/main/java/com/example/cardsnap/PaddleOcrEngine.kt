@@ -43,8 +43,8 @@ object PaddleOcrEngine {
                     else -> null
                 }
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "PaddleOCR recognition failed", e)
+        } catch (_: Exception) {
+            Log.w(TAG, "PaddleOCR recognition failed")
             emptyList()
         }
     }
@@ -69,8 +69,8 @@ object PaddleOcrEngine {
                 }
             } catch (_: ClassNotFoundException) {
                 bridgeInstance = null
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to initialize PaddleOCR bridge", e)
+            } catch (_: Exception) {
+                Log.w(TAG, "Failed to initialize PaddleOCR bridge")
                 bridgeInstance = null
             } finally {
                 initialized = true

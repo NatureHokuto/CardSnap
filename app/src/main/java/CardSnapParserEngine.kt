@@ -263,12 +263,7 @@ object CardSnapParserEngine {
             notes = extraPhoneNotes.joinToString(" | ")
         )
 
-        Log.d(
-            TAG,
-            "[FixedParser] name=${parsed.fullName} | title=${parsed.jobTitle} | dept=${parsed.department} | " +
-                    "company=${parsed.company} | workPhone=${parsed.workPhone} | email=${parsed.email} | " +
-                    "address=${parsed.address} | notes=${parsed.notes}"
-        )
+        Log.d(TAG, "[FixedParser] parsing completed")
         return parsed
     }
 }

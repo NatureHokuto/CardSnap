@@ -7,8 +7,8 @@ import android.util.Log
 object CardSnapDiagnostics {
     private const val UI_TAG = "CardSnapUi"
 
-    fun logUiStage(stage: String, message: String) {
-        Log.d(UI_TAG, "[$stage] $message")
+    fun logUiStage(stage: String) {
+        Log.d(UI_TAG, "[$stage] ui event")
     }
 }
 

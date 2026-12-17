@@ -95,20 +95,7 @@ object CardExtractor {
     )
 
     private fun logSanitizedCard(stage: String, card: ScannedCard) {
-        Log.d(
-            TAG,
-            "[$stage] method=${card.extractionMethod} | name=${card.fullName} | " +
-                    "title=${card.jobTitle} | dept=${card.department} | company=${card.company} | " +
-                    "workPhone=${card.workPhone} | mobilePhone=${card.mobilePhone} | fax=${card.fax} | " +
-                    "email=${card.email} | website=${card.website} | address=${card.address}"
-        )
-        if (card.notes.isNotBlank()) {
-            val flatNotes = card.notes
-                .replace(System.lineSeparator(), " // ")
-                .replace('\n', ' ')
-                .replace('\r', ' ')
-            Log.d(TAG, "[$stage] notes=$flatNotes")
-        }
+        Log.d(TAG, "[$stage] extraction completed with method: ${card.extractionMethod}")
     }
 
     suspend fun processCardSides(
@@ -852,8 +839,8 @@ object CardExtractor {
 
             val frontRawLines = extractSortedMlKitLines(frontRawResult, "MLKit-Raw")
             val frontEnhLines = extractSortedMlKitLines(frontEnhResult, "MLKit-Enhanced")
-            Log.d(TAG, "Front MLKit-Raw (${frontRawLines.size}): ${frontRawLines.map { it.text }}")
-            Log.d(TAG, "Front MLKit-Enhanced (${frontEnhLines.size}): ${frontEnhLines.map { it.text }}")
+            Log.d(TAG, "Front MLKit-Raw lines count: ${frontRawLines.size}")
+            Log.d(TAG, "Front MLKit-Enhanced lines count: ${frontEnhLines.size}")
 
             val frontMlLines = mergeOcrLines(frontRawLines, frontEnhLines)
                 .map { (text, height) -> OcrTextLine(text = text, height = height, source = "MLKit") }
@@ -865,8 +852,8 @@ object CardExtractor {
 
                 val backRawLines = extractSortedMlKitLines(backRawResult, "MLKit-Raw")
                 val backEnhLines = extractSortedMlKitLines(backEnhResult, "MLKit-Enhanced")
-                Log.d(TAG, "Back MLKit-Raw (${backRawLines.size}): ${backRawLines.map { it.text }}")
-                Log.d(TAG, "Back MLKit-Enhanced (${backEnhLines.size}): ${backEnhLines.map { it.text }}")
+                Log.d(TAG, "Back MLKit-Raw lines count: ${backRawLines.size}")
+                Log.d(TAG, "Back MLKit-Enhanced lines count: ${backEnhLines.size}")
 
                 mergeOcrLines(backRawLines, backEnhLines)
                     .map { (text, height) -> OcrTextLine(text = text, height = height, source = "MLKit") }
@@ -893,21 +880,9 @@ object CardExtractor {
                 TAG,
                 "PaddleOCR available=$paddleUsed | frontPaddle=${frontPaddleLines.size} | backPaddle=${backPaddleLines.size}"
             )
-            if (paddleUsed && frontPaddleLines.isNotEmpty()) {
-                Log.d(TAG, "Front PaddleOCR: ${frontPaddleLines.map { it.text }}")
-            }
-            if (paddleUsed && backPaddleLines.isNotEmpty()) {
-                Log.d(TAG, "Back PaddleOCR: ${backPaddleLines.map { it.text }}")
-            }
-            Log.d(
-                TAG,
-                "Front merged items (${frontItems.size}): ${frontItems.map { "${it.first} [h=${it.second}]" }}"
-            )
+            Log.d(TAG, "Front merged items count: ${frontItems.size}")
             if (backItems.isNotEmpty()) {
-                Log.d(
-                    TAG,
-                    "Back merged items (${backItems.size}): ${backItems.map { "${it.first} [h=${it.second}]" }}"
-                )
+                Log.d(TAG, "Back merged items count: ${backItems.size}")
             }
 
             val methodLabel = when {
@@ -924,8 +899,8 @@ object CardExtractor {
                 backPath = backPath,
                 extractionMethod = methodLabel
             )
-        } catch (e: Exception) {
-            Log.e(TAG, "Offline OCR failed: ${e.message}", e)
+        } catch (_: Exception) {
+            Log.e(TAG, "Offline OCR failed")
             ScannedCard(
                 imagePath = frontPath,
                 backImagePath = backPath,

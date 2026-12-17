@@ -43,10 +43,10 @@ object ContactsSyncHelper {
                     }
                 }
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to query Google accounts: ${e.message}", e)
+        } catch (_: Exception) {
+            Log.w(TAG, "Failed to query Google accounts")
         }
-        Log.d(TAG, "Available Google accounts: $accounts")
+        Log.d(TAG, "Available Google accounts count: ${accounts.size}")
         return accounts.toList()
     }
 
@@ -63,7 +63,7 @@ object ContactsSyncHelper {
 
         val accountName = gmailAccount.takeIf { it.isNotBlank() }
         val accountType = if (accountName != null) "com.google" else null
-        Log.d(TAG, "Starting sync: cards=${cards.size}, account=${accountName ?: "<default/local>"}, skipDuplicates=$skipDuplicates")
+        Log.d(TAG, "Starting sync: cards=${cards.size}, hasAccount=${accountName != null}, skipDuplicates=$skipDuplicates")
 
         for (card in cards) {
             if (card.fullName.isBlank() && card.email.isBlank() &&
@@ -76,7 +76,7 @@ object ContactsSyncHelper {
 
             val lookupPhone = card.mobilePhone.ifBlank { card.workPhone }
             if (skipDuplicates && contactAlreadyExists(context, card.email, lookupPhone)) {
-                Log.d(TAG, "Duplicate matched id=${card.id} name=${card.fullName} email=${card.email} phone=$lookupPhone")
+                Log.d(TAG, "Duplicate matched id=${card.id}")
                 skipped++
                 syncedCardIds.add(card.id)
                 continue
@@ -87,10 +87,10 @@ object ContactsSyncHelper {
                 val results = context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
                 inserted++
                 syncedCardIds.add(card.id)
-                Log.d(TAG, "Inserted contact id=${card.id} name=${card.fullName} ops=${ops.size} results=${results.size}")
-            } catch (e: Exception) {
+                Log.d(TAG, "Inserted contact id=${card.id} ops=${ops.size} results=${results.size}")
+            } catch (_: Exception) {
                 failed++
-                Log.e(TAG, "Failed inserting card id=${card.id} name=${card.fullName}: ${e.message}", e)
+                Log.e(TAG, "Failed inserting card id=${card.id}")
             }
         }
 
