@@ -15,7 +15,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -831,7 +831,7 @@ object CardExtractor {
             )
         }
 
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
         return try {
             val frontEnhanced = enhanceForOcr(frontBitmap)
             val frontRawResult = recognizer.process(InputImage.fromBitmap(frontBitmap, 0)).await()
@@ -886,10 +886,10 @@ object CardExtractor {
             }
 
             val methodLabel = when {
-                paddleUsed && backItems.isNotEmpty() -> "PaddleOCR + Latin ML Kit (2-Sided)"
-                paddleUsed -> "PaddleOCR + Latin ML Kit"
-                backItems.isNotEmpty() -> "English Offline OCR (2-Sided)"
-                else -> "English Offline OCR"
+                paddleUsed && backItems.isNotEmpty() -> "PaddleOCR + ML Kit (2-Sided)"
+                paddleUsed -> "PaddleOCR + ML Kit"
+                backItems.isNotEmpty() -> "Offline OCR (2-Sided)"
+                else -> "Offline OCR"
             }
 
             parseCombinedItems(
@@ -919,146 +919,32 @@ object CardExtractor {
         extractionMethod: String
     ): ScannedCard {
         val allItems = frontItems + backItems
-        val lines = allItems.map { it.first }
-        val allJoined = lines.joinToString("\n")
+        val rawLines = allItems.map { it.first }
+        val lineHeights = allItems.toMap()
 
-        val allEmails = lines
-            .mapNotNull { cleanEmailToken(it).takeIf { e -> e.isNotEmpty() } }
-            .distinct()
-        val email = allEmails.firstOrNull().orEmpty()
-
-        val websiteRegex = Regex(
-            """(?:https?://|www\.)[A-Z0-9.-]+\.[A-Z]{2,}(?:/[^\s]*)?""",
-            RegexOption.IGNORE_CASE
-        )
-        val website = websiteRegex.find(allJoined)?.value?.trimEnd('.', ',', ';').orEmpty()
-
-        val numberRegex = Regex("""\+?\d[\d\s()./-]{5,}\d""")
-
-        var workPhone = ""
-        var mobilePhone = ""
-        var fax = ""
-        val extraPhones = mutableListOf<String>()
-
-        for (line in lines) {
-            val beforeEmail = line.split(Regex("(?i)\\be-?mail\\b")).firstOrNull().orEmpty()
-            val matches = numberRegex.findAll(beforeEmail).map { it.value.trim() }.toList()
-            for (num in matches) {
-                val digits = num.count { it.isDigit() }
-                if (digits < 7) continue
-                if (isPostalCodeNumber(num, beforeEmail)) continue
-
-                val lower = beforeEmail.lowercase()
-                when {
-                    lower.contains("fax") || Regex("""\bf\b""", RegexOption.IGNORE_CASE).containsMatchIn(lower) -> {
-                        if (fax.isEmpty()) fax = num else extraPhones.add("Fax: $num")
-                    }
-                    lower.contains("cell") || lower.contains("mobile") ||
-                            Regex("""\bm\b""", RegexOption.IGNORE_CASE).containsMatchIn(lower) -> {
-                        if (mobilePhone.isEmpty()) mobilePhone = num else extraPhones.add("Mobile: $num")
-                    }
-                    else -> {
-                        if (workPhone.isEmpty()) workPhone = num else extraPhones.add("Phone: $num")
-                    }
-                }
-            }
-        }
-
-        val addressLines = lines.filter { looksLikeAddressLine(it) }
-        val address = addressLines.joinToString(", ") { line ->
-            line.split(Regex("(?i)\\b(?:tel|phone|e-?mail|email|fax)\\b"))
-                .firstOrNull()
-                .orEmpty()
-                .trim()
-                .trimEnd(',')
-        }.trim()
-
-        val company = lines.firstOrNull { l -> looksLikeOrganization(l) }
-            ?.trimEnd(',')
-            ?: lines.firstOrNull()?.takeIf { first ->
-                !looksLikeJobTitle(first) && !looksLikeDepartment(first) && !looksLikePersonName(first)
-            }?.trimEnd(',').orEmpty()
-
-        val titleLines = lines.filter { l ->
-            l != company && l !in addressLines && looksLikeJobTitle(l)
-        }.map { it.trim().trimEnd(',') }.distinct()
-        val jobTitle = titleLines.joinToString(" ").replace(Regex("\\s+"), " ").trim()
-
-        val deptLines = lines.filter { l ->
-            l != company && l !in addressLines && l !in titleLines && looksLikeDepartment(l)
-        }.map { it.trim().trimEnd(',') }.distinct()
-        val department = deptLines.joinToString(", ").replace(Regex("\\s+"), " ").trim()
-
-        val titleOrDeptIndices = lines.mapIndexedNotNull { idx, line ->
-            if (line != company && (looksLikeJobTitle(line) || looksLikeDepartment(line))) idx else null
-        }
-
-        fun nameScore(text: String, height: Int): Int {
-            val idx = lines.indexOf(text)
-            val minDist = if (idx >= 0 && titleOrDeptIndices.isNotEmpty()) {
-                titleOrDeptIndices.minOf { abs(it - idx) }
-            } else {
-                Int.MAX_VALUE
-            }
-            val proximityBonus = when (minDist) {
-                1 -> 40
-                2 -> 25
-                3 -> 10
-                else -> 0
-            }
-            val topHeaderPenalty = when {
-                idx == 0 && minDist > 1 -> -35
-                idx == 0 -> -15
-                idx == 1 && minDist > 2 -> -10
-                else -> 0
-            }
-            val emailLocal = email.substringBefore("@", "").lowercase()
-            val emailMatchBonus = if (emailLocal.isNotEmpty() && text.lowercase().split(Regex("\\W+")).any { part ->
-                    part.length >= 3 && emailLocal.contains(part)
-                }
-            ) {
-                30
-            } else {
-                0
-            }
-            return proximityBonus + topHeaderPenalty + emailMatchBonus + (height / 4)
-        }
-
-        val excluded = setOf(company) + titleLines.toSet() + deptLines.toSet() + addressLines.toSet()
-        val candidateNames = allItems.filter { (text, _) ->
-            text !in excluded && looksLikePersonName(text)
-        }
-
-        val chosenName = candidateNames
-            .maxByOrNull { (text, height) -> nameScore(text, height) }
-            ?.first
-            ?.trimEnd(',')
-            .orEmpty()
+        val parsed = CardSnapParserEngine.parseLines(rawLines, lineHeights)
 
         val notesBuilder = StringBuilder()
-        if (allEmails.size > 1) {
-            notesBuilder.appendLine("Other Emails: ${allEmails.drop(1).joinToString(", ")}")
+        if (parsed.notes.isNotBlank()) {
+            notesBuilder.append(parsed.notes)
         }
-        if (extraPhones.isNotEmpty()) {
-            notesBuilder.appendLine("Extra Numbers: ${extraPhones.joinToString(", ")}")
-        }
-        if (fax.isNotBlank()) notesBuilder.appendLine("Fax: $fax")
         if (backItems.isNotEmpty()) {
+            if (notesBuilder.isNotEmpty()) notesBuilder.append("\n")
             notesBuilder.appendLine("Back side:")
-            notesBuilder.appendLine(backItems.joinToString(" | ") { it.first })
+            notesBuilder.append(backItems.joinToString(" | ") { it.first })
         }
 
         val result = ScannedCard(
-            fullName = chosenName,
-            jobTitle = jobTitle,
-            department = department,
-            company = company,
-            workPhone = workPhone,
-            mobilePhone = mobilePhone,
-            fax = fax,
-            email = email,
-            website = website,
-            address = address,
+            fullName = parsed.fullName,
+            jobTitle = parsed.jobTitle,
+            department = parsed.department,
+            company = parsed.company,
+            workPhone = parsed.workPhone,
+            mobilePhone = parsed.mobilePhone,
+            fax = parsed.fax,
+            email = parsed.email,
+            website = parsed.website,
+            address = parsed.address,
             notes = notesBuilder.toString().trim(),
             imagePath = frontPath,
             backImagePath = backPath,
