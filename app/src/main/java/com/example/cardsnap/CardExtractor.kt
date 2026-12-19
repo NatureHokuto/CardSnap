@@ -948,7 +948,8 @@ object CardExtractor {
             notes = notesBuilder.toString().trim(),
             imagePath = frontPath,
             backImagePath = backPath,
-            extractionMethod = extractionMethod
+            extractionMethod = extractionMethod,
+            rawOcrLines = rawLines
         )
         logSanitizedCard("OfflineParsed", result)
         return result

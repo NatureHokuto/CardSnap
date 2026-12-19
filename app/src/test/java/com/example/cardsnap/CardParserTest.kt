@@ -277,4 +277,52 @@ class CardParserTest {
         assertEquals("", parsed.company)
         assertEquals("山田 太郎", parsed.fullName)
     }
+
+    @Test
+    fun testLayoutA_JapaneseMinistry() {
+        val lines = listOf(
+            "山本 健一",
+            "架空省地球環境局",
+            "国際資源対策推進課 資源循環国際協力室",
+            "〒100-0000",
+            "東京都千代田区霞が関1-2-3中央合同庁舎5号館3階",
+            "Tel：03-0000-1111（内線 22222） 03-0000-2222（直通）",
+            "E-mail：KENICHI_YAMAMOTO@example.go.jp"
+        )
+        val parsed = CardSnapParserEngine.parseLines(lines)
+        assertEquals("山本 健一", parsed.fullName)
+        assertEquals("架空省", parsed.company)
+        assertTrue(parsed.department.contains("地球環境局"))
+        assertTrue(parsed.department.contains("国際資源対策推進課"))
+        assertTrue(parsed.department.contains("資源循環国際協力室"))
+        assertEquals("", parsed.jobTitle)
+        assertEquals("〒100-0000, 東京都千代田区霞が関1-2-3中央合同庁舎5号館3階", parsed.address)
+        assertEquals("03-0000-1111", parsed.workPhone)
+        assertEquals("kenichi_yamamoto@example.go.jp", parsed.email)
+        assertTrue(parsed.notes.contains("03-0000-2222"))
+        assertTrue(parsed.notes.contains("内線 22222") || parsed.notes.contains("22222"))
+    }
+
+    @Test
+    fun testLayoutB_EnglishInternational() {
+        val lines = listOf(
+            "Engagement Lead / Analyst",
+            "Hanako YAMADA, Ph.D.",
+            "Example Action Japan",
+            "Sample Hills Business Tower 15F",
+            "1-2-3 Sample Minato-ku Tokyo 100-0000 Japan",
+            "M +81(0)70 0000 1111 | T +81(0)3 0000 2222",
+            "Hanako.Yamada@example.org | https://example.org/en/"
+        )
+        val parsed = CardSnapParserEngine.parseLines(lines)
+        assertEquals("Hanako YAMADA", parsed.fullName)
+        assertEquals("Example Action Japan", parsed.company)
+        assertEquals("Engagement Lead / Analyst", parsed.jobTitle)
+        assertTrue(parsed.address.contains("Sample Hills Business Tower 15F"))
+        assertTrue(parsed.address.contains("1-2-3 Sample Minato-ku Tokyo 100-0000 Japan"))
+        assertEquals("+81(0)70 0000 1111", parsed.mobilePhone)
+        assertEquals("+81(0)3 0000 2222", parsed.workPhone)
+        assertEquals("hanako.yamada@example.org", parsed.email)
+        assertEquals("https://example.org/en/", parsed.website)
+    }
 }

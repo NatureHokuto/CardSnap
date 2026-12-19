@@ -31,11 +31,12 @@ object CardSnapParserEngine {
         "(株)", "(有)", "（株）", "（有）", "㈱", "㈲",
         "inc", "inc.", "llc", "ltd", "ltd.", "corp", "corp.", "corporation", "company", "co.", "co., ltd.",
         "group", "holdings", "technologies", "technology", "solutions", "systems", "enterprises",
-        "university", "institute", "laboratory", "labs"
+        "university", "institute", "laboratory", "labs",
+        "省", "庁", "府"
     )
 
     private val deptKeywords = setOf(
-        "営業部", "開発部", "総務部", "人事部", "企画部", "技術部", "事業部", "製造部", "本部",
+        "営業部", "開発部", "総務部", "人事部", "企画部", "技術部", "事業部", "製造部", "本部", "局", "課", "室",
         "営業課", "開発課", "総務課", "人事課", "企画課", "技術課",
         "department", "dept", "division", "section", "team", "bureau", "office", "committee", "council"
     )
@@ -43,7 +44,8 @@ object CardSnapParserEngine {
     private val englishAddressKeywords = setOf(
         "street", "st", "avenue", "ave", "road", "rd", "boulevard", "blvd",
         "lane", "ln", "drive", "dr", "floor", "fl", "building", "bldg",
-        "suite", "ste", "japan", "tokyo", "osaka", "kyoto", "yokohama", "usa", "uk"
+        "tower", "suite", "ste", "japan", "tokyo", "osaka", "kyoto", "yokohama", "usa", "uk",
+        "hills", "business", "plaza", "centre", "center"
     )
 
     private val knownSecondLevelTlds = setOf(
@@ -111,12 +113,10 @@ object CardSnapParserEngine {
 
     fun isPostalCodeToken(token: String, line: String): Boolean {
         val trimmed = normalizeFullWidth(token.trim())
-        if (Regex("^(?:〒)\\d{3}-\\d{4}$").matches(trimmed)) {
-            return true
-        }
-        if (Regex("^\\d{3}-\\d{4}$").matches(trimmed)) {
-            val hasPhoneHint = Regex("(?i)(?:tel|phone|mob|mobile|cell|fax|call|電話|携帯|ファックス|t|f|m)\\b").containsMatchIn(line)
-            val hasAddressHint = line.contains("〒") || listOf("東京都", "大阪府", "京都府", "北海道", "県", "市", "区", "町", "村").any { line.contains(it) }
+        if (Regex("^(?:〒)?\\d{3}-\\d{4}$").matches(trimmed)) {
+            val hasPhoneHint = Regex("(?i)(?:tel|phone|mob|mobile|cell|fax|call|電話|携帯|ファックス)\\b").containsMatchIn(line)
+            val hasAddressHint = line.contains("〒") ||
+                    listOf("東京都", "大阪府", "京都府", "北海道", "県", "市", "区", "町", "村", "tokyo", "japan", "osaka", "ku", "street", "st", "tower", "building").any { line.contains(it, ignoreCase = true) }
             return !hasPhoneHint && hasAddressHint
         }
         if (Regex("^\\d{5}$").matches(trimmed)) {
@@ -133,14 +133,14 @@ object CardSnapParserEngine {
         val norm = normalizeFullWidth(line)
         val lower = norm.lowercase()
         val hasExplicitPostalSymbol = norm.contains("〒")
-        val hasJpPostalCode = Regex("〒\\d{3}-\\d{4}|\\b\\d{3}-\\d{4}\\b").containsMatchIn(norm) && (hasExplicitPostalSymbol || listOf("東京都", "大阪府", "京都府", "北海道", "県", "市", "区", "町", "村").any { norm.contains(it) })
+        val hasJpPostalCode = Regex("〒\\d{3}-\\d{4}|\\b\\d{3}-\\d{4}\\b").containsMatchIn(norm) && (hasExplicitPostalSymbol || listOf("東京都", "大阪府", "京都府", "北海道", "県", "市", "区", "町", "村", "tokyo", "japan", "minato-ku", "ku").any { norm.contains(it, ignoreCase = true) })
         val hasHyphenatedNumber = Regex("\\b\\d+[\\-–]\\d+[\\-–]?\\d*\\b").containsMatchIn(norm)
-        val hasDigitPrefixAddress = Regex("(?i)\\b\\d+\\s+[A-Za-z0-9\\s.,-]*\\b(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|suite|ste|floor|fl|building|bldg)\\b").containsMatchIn(norm)
+        val hasDigitPrefixAddress = Regex("(?i)\\b\\d+\\s+[A-Za-z0-9\\s.,-]*\\b(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|suite|ste|floor|fl|building|bldg|tower)\\b").containsMatchIn(norm)
 
         val englishHits = englishAddressKeywords.count { kw ->
             Regex("\\b${Regex.escape(kw)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
         }
-        val explicitJapaneseHits = listOf("〒", "東京都", "大阪府", "京都府", "北海道", "丁目", "番地", "ビル", "階")
+        val explicitJapaneseHits = listOf("〒", "東京都", "大阪府", "京都府", "北海道", "丁目", "番地", "ビル", "階", "合同庁舎")
             .count { norm.contains(it) }
         val hasJpCityTownBuildingPattern = Regex("[\\u4E00-\\u9FFF]{1,6}(?:都道府県|市|区|町|村)[\\u4E00-\\u9FFF]*\\d+").containsMatchIn(norm)
 
@@ -152,11 +152,14 @@ object CardSnapParserEngine {
     fun isTitleLine(line: String): Boolean {
         if (line.contains("@") || line.contains("://") || line.contains("www.") || line.any { it.isDigit() }) return false
         val lower = line.lowercase()
-        return titleKeywords.any { kw ->
-            if (kw.any { it.code > 127 }) {
-                line.contains(kw)
-            } else {
-                Regex("\\b${Regex.escape(kw)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
+        val parts = lower.split(Regex("""\s*/\s*|\s*\|\s*"""))
+        return parts.any { part ->
+            titleKeywords.any { kw ->
+                if (kw.any { it.code > 127 }) {
+                    part.contains(kw)
+                } else {
+                    Regex("\\b${Regex.escape(kw)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(part)
+                }
             }
         }
     }
@@ -186,41 +189,50 @@ object CardSnapParserEngine {
     private fun extractNumbersWithLabels(line: String): List<Pair<String, String>> {
         val results = mutableListOf<Pair<String, String>>()
         val beforeEmail = line.split(Regex("(?i)\\be-?mail\\b")).firstOrNull().orEmpty()
-        val matches = Regex("""\+?\d[\d\s()./-]{5,}\d""").findAll(beforeEmail).toList()
+        val segments = beforeEmail.split(Regex("\\s*[|/]\\s*"))
 
-        for (m in matches) {
-            val num = m.value.trim()
-            val digits = num.count { it.isDigit() }
-            if (digits < 7) continue
-            if (isPostalCodeToken(num, line)) continue
+        for (seg in segments) {
+            val matches = Regex("""\+?\d[\d\s()./-]{5,}\d""").findAll(seg).toList()
 
-            val startIndex = m.range.first
-            val precedingText = line.substring(0, startIndex).lowercase().trim()
+            for (m in matches) {
+                val num = m.value.trim()
+                val digits = num.count { it.isDigit() }
+                if (digits < 7) continue
+                if (isPostalCodeToken(num, seg)) continue
 
-            val faxPos = listOf(
-                precedingText.lastIndexOf("fax"), precedingText.lastIndexOf("ファックス"),
-                precedingText.lastIndexOf("f:"), precedingText.lastIndexOf("f.")
-            ).maxOrNull() ?: -1
+                val startIndex = m.range.first
+                val precedingText = seg.substring(0, startIndex).lowercase().trim()
 
-            val mobPos = listOf(
-                precedingText.lastIndexOf("携帯"), precedingText.lastIndexOf("けいたい"),
-                precedingText.lastIndexOf("cell"), precedingText.lastIndexOf("mobile"),
-                precedingText.lastIndexOf("モバイル"), precedingText.lastIndexOf("m:"), precedingText.lastIndexOf("m.")
-            ).maxOrNull() ?: -1
+                val faxPos = listOf(
+                    precedingText.lastIndexOf("fax"), precedingText.lastIndexOf("ファックス"),
+                    precedingText.lastIndexOf("f:"), precedingText.lastIndexOf("f."), precedingText.lastIndexOf("f ")
+                ).maxOrNull() ?: -1
 
-            val telPos = listOf(
-                precedingText.lastIndexOf("tel"), precedingText.lastIndexOf("phone"),
-                precedingText.lastIndexOf("電話"), precedingText.lastIndexOf("t:"), precedingText.lastIndexOf("t.")
-            ).maxOrNull() ?: -1
+                val mobPos = listOf(
+                    precedingText.lastIndexOf("携帯"), precedingText.lastIndexOf("けいたい"),
+                    precedingText.lastIndexOf("cell"), precedingText.lastIndexOf("mobile"),
+                    precedingText.lastIndexOf("モバイル"), precedingText.lastIndexOf("m:"), precedingText.lastIndexOf("m."), precedingText.lastIndexOf("m ")
+                ).maxOrNull() ?: -1
 
-            val type = when {
-                mobPos > faxPos && mobPos > telPos -> "MOBILE"
-                faxPos > mobPos && faxPos > telPos -> "FAX"
-                telPos > mobPos && telPos > faxPos -> "WORK"
-                num.startsWith("090") || num.startsWith("080") || num.startsWith("070") -> "MOBILE"
-                else -> "WORK"
+                val telPos = listOf(
+                    precedingText.lastIndexOf("tel"), precedingText.lastIndexOf("phone"),
+                    precedingText.lastIndexOf("電話"), precedingText.lastIndexOf("t:"), precedingText.lastIndexOf("t."), precedingText.lastIndexOf("t ")
+                ).maxOrNull() ?: -1
+
+                val cleanDigits = num.replace(Regex("[^\\d]"), "")
+                val hasMobileCode = cleanDigits.contains("090") || cleanDigits.contains("080") || cleanDigits.contains("070") ||
+                        cleanDigits.contains("81070") || cleanDigits.contains("81080") || cleanDigits.contains("81090") ||
+                        cleanDigits.contains("8170") || cleanDigits.contains("8180") || cleanDigits.contains("8190")
+
+                val type = when {
+                    faxPos > mobPos && faxPos > telPos -> "FAX"
+                    telPos > mobPos && telPos > faxPos && !hasMobileCode -> "WORK"
+                    mobPos > faxPos && mobPos > telPos -> "MOBILE"
+                    hasMobileCode -> "MOBILE"
+                    else -> "WORK"
+                }
+                results.add(type to num)
             }
-            results.add(type to num)
         }
         return results
     }
@@ -257,7 +269,7 @@ object CardSnapParserEngine {
         val titleParts = mutableListOf<String>()
         val deptParts = mutableListOf<String>()
         val companyParts = mutableListOf<String>()
-        val candidateLines = mutableListOf<Triple<String, Int, Int>>() // Triple(text, lineIndex, scoreMod)
+        val candidateLines = mutableListOf<Triple<String, Int, Int>>()
         val furiganaLines = mutableSetOf<String>()
 
         val processedLines = mutableSetOf<String>()
@@ -269,7 +281,10 @@ object CardSnapParserEngine {
                     when (type) {
                         "FAX" -> if (fax.isEmpty()) fax = num else extraPhoneNotes.add("Fax: $num")
                         "MOBILE" -> if (mobilePhone.isEmpty()) mobilePhone = num else extraPhoneNotes.add("Mobile: $num")
-                        else -> if (workPhone.isEmpty()) workPhone = num else extraPhoneNotes.add("Phone: $num")
+                        else -> {
+                            if (workPhone.isEmpty()) workPhone = num
+                            else extraPhoneNotes.add(num)
+                        }
                     }
                 }
                 var remainder = line
@@ -277,8 +292,8 @@ object CardSnapParserEngine {
                     remainder = remainder.replace(num, "")
                 }
                 remainder = remainder.replace(Regex("(?i)\\b(?:tel|phone|mob|mobile|cell|fax|携帯|電話|ファックス|ｔｅｌ|ｆａｘ|t|f|m)[:.]?\\s*"), "").trim()
-                if (remainder.isNotBlank() && remainder.length > 2) {
-                    extraPhoneNotes.add(remainder)
+                if (remainder.isNotBlank() && remainder.length > 2 && remainder != "|") {
+                    extraPhoneNotes.add(remainder.trim('|', ' ').trim())
                 }
                 processedLines.add(line)
                 continue
@@ -317,20 +332,27 @@ object CardSnapParserEngine {
                 isOrgOrDeptLine(line) -> {
                     val cleanedLine = line.trim().trimEnd(',')
                     val lower = cleanedLine.lowercase()
-                    val isOrgForm = orgFormKeywords.any { kw ->
-                        if (kw.any { it.code > 127 }) cleanedLine.contains(kw)
-                        else Regex("\\b${Regex.escape(kw)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
-                    }
-                    val isDeptForm = deptKeywords.any { kw ->
-                        if (kw.any { it.code > 127 }) cleanedLine.contains(kw)
-                        else Regex("\\b${Regex.escape(kw)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
-                    }
-                    if (isOrgForm && companyParts.isEmpty()) {
-                        companyParts.add(cleanedLine)
-                    } else if (isDeptForm) {
-                        deptParts.add(cleanedLine)
+
+                    val ministryMatch = Regex("""^([\u4E00-\u9FFF]{2,4}[省庁府])([\u4E00-\u9FFF]{2,8}[局一部])""").find(cleanedLine)
+                    if (ministryMatch != null) {
+                        if (companyParts.isEmpty()) companyParts.add(ministryMatch.groupValues[1])
+                        deptParts.add(ministryMatch.groupValues[2])
                     } else {
-                        extraPhoneNotes.add(cleanedLine)
+                        val isOrgForm = orgFormKeywords.any { kw ->
+                            if (kw.any { it.code > 127 }) cleanedLine.contains(kw)
+                            else Regex("\\b${Regex.escape(kw)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
+                        }
+                        val isDeptForm = deptKeywords.any { kw ->
+                            if (kw.any { it.code > 127 }) cleanedLine.contains(kw)
+                            else Regex("\\b${Regex.escape(kw)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
+                        }
+                        if (isOrgForm && companyParts.isEmpty()) {
+                            companyParts.add(cleanedLine)
+                        } else if (isDeptForm) {
+                            deptParts.add(cleanedLine)
+                        } else {
+                            extraPhoneNotes.add(cleanedLine)
+                        }
                     }
                     processedLines.add(line)
                 }
@@ -342,8 +364,9 @@ object CardSnapParserEngine {
                 }
                 else -> {
                     val trimmed = line.trim().trimEnd(',')
-                    if (trimmed.length in 2..40 && !trimmed.any { it.isDigit() }) {
-                        candidateLines.add(Triple(trimmed, lineIdx, 0))
+                    val cleanNameCandidate = trimmed.replace(Regex("(?i),\\s*(?:Ph\\.?D\\.?|M\\.?D\\.?|MBA|PMP|B\\.?A\\.?)"), "").trim()
+                    if (cleanNameCandidate.length in 2..40 && !cleanNameCandidate.any { it.isDigit() }) {
+                        candidateLines.add(Triple(cleanNameCandidate, lineIdx, 0))
                     } else {
                         extraPhoneNotes.add(trimmed)
                     }
@@ -382,12 +405,14 @@ object CardSnapParserEngine {
 
         val bestName = bestCandidateTriple?.first ?: ""
         val bestNameIdx = bestCandidateTriple?.second ?: Int.MAX_VALUE
+        val addressLineIdx = lines.indexOfFirst { isAddressLine(it) }.takeIf { it >= 0 } ?: Int.MAX_VALUE
 
         for ((cand, idx, _) in candidateLines) {
             if (cand == bestName && idx == bestNameIdx) continue
             if (furiganaLines.contains(cand)) continue
 
-            if (companyParts.isEmpty() && idx < bestNameIdx) {
+            val isBeforeAddress = idx < addressLineIdx
+            if (companyParts.isEmpty() && isBeforeAddress && !titleParts.contains(cand)) {
                 companyParts.add(cand)
             } else if (!deptParts.contains(cand) && cand != bestName) {
                 extraPhoneNotes.add(cand)

@@ -1,5 +1,6 @@
 package com.example.cardsnap
 
+import com.example.cardsnap.BuildConfig
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -372,32 +373,7 @@ fun CardSnapApp(
         }
     }
 
-    val galleryLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { pickedUri: Uri? ->
-        if (pickedUri == null) return@rememberLauncherForActivityResult
-        when (activeScanTarget) {
-            ScanIntentTarget.FRONT_SIDE -> pendingFrontUri = pickedUri
-            ScanIntentTarget.BACK_SIDE -> if (isPro) pendingBackUri = pickedUri
-        }
-    }
 
-    fun launchGalleryPicker(target: ScanIntentTarget) {
-        if (!isPro) {
-            promptJoinPro(uiText(activeLanguage, "Gallery Upload", "ギャラリーアップロード"))
-            return
-        }
-        activeScanTarget = target
-        runCatching {
-            galleryLauncher.launch("image/*")
-        }.onFailure { e ->
-            Toast.makeText(
-                activity,
-                "Gallery unavailable: ${e.localizedMessage}",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
 
     val scannerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -501,6 +477,7 @@ fun CardSnapApp(
             pendingBackUri = null
             isProcessingScan = false
             processingProgress = ""
+            editingCard = card
             val message = if (extractionResult.cloudSuccess) {
                 uiText(activeLanguage, "Card extracted and ready in Scan list.", "名刺データを抽出し、スキャン一覧に追加しました。")
             } else {
@@ -668,7 +645,6 @@ fun CardSnapApp(
                             pageLimit = if (isPro && twoSidedMode) 2 else 1
                         )
                     },
-                    onPickFrontGalleryClick = { launchGalleryPicker(ScanIntentTarget.FRONT_SIDE) },
                     onScanBackClick = {
                         if (!isPro) {
                             promptJoinPro(uiText(activeLanguage, "Back-Side Scanning", "裏面スキャン"))
@@ -783,10 +759,14 @@ fun CardSnapApp(
         }
     }
 
+    val proAuthManager = remember { ProAuthManager(activity) }
+
     if (showProDialog) {
         JoinProDialog(
             lang = activeLanguage,
             featureName = proFeatureContext,
+            proAuthManager = proAuthManager,
+            activity = activity,
             onDismiss = { showProDialog = false },
             onJoinPro = { unlockPro() }
         )
@@ -815,9 +795,18 @@ fun CardSnapApp(
 fun JoinProDialog(
     lang: String,
     featureName: String,
+    proAuthManager: ProAuthManager,
+    activity: Activity,
     onDismiss: () -> Unit,
     onJoinPro: () -> Unit
 ) {
+    var step by remember { mutableStateOf("choices") } // "choices", "email", "verify"
+    var emailInput by remember { mutableStateOf("") }
+    var codeInput by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardSnapColors.CardSurface,
@@ -841,51 +830,212 @@ fun JoinProDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (featureName.isNotBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (featureName.isNotBlank() && step == "choices") {
                     Text(
                         text = uiText(
                             lang,
-                            "$featureName is a Pro feature. Join Pro to unlock:",
-                            "$featureName はPro機能です。Proに参加して以下を解放:"
+                            "$featureName is a Pro feature. Choose an option to unlock:",
+                            "$featureName はPro機能です。以下の方法で解放:"
                         ),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = CardSnapColors.NavyDark
                     )
                 }
+
+                when (step) {
+                    "choices" -> {
+                        Text(
+                            text = proPriceLabel(lang, "dialog_offer"),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CardSnapColors.TealDark
+                        )
+                        Text(
+                            text = uiText(
+                                lang,
+                                "• Back-side scan & gallery upload\n• Full Business QR fields\n• Direct email sync & .vcf/.csv import\n• OpenAI & Claude AI extractors",
+                                "• 裏面スキャン＆ギャラリー読込\n• ビジネスQRの全項目\n• 直接メール同期 & .vcf/.csv読込\n• OpenAI・Claude AI抽出に対応"
+                            ),
+                            fontSize = 12.sp,
+                            color = CardSnapColors.TextSecondary
+                        )
+
+                        Spacer(Modifier.height(4.dp))
+
+                        Button(
+                            onClick = {
+                                proAuthManager.launchPurchaseFlow(activity)
+                            },
+                            colors = tealButtonColors(),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text(
+                                text = "Purchase Pro",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { step = "email" },
+                            border = navyTealBorder(CardSnapColors.NavyPrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text(
+                                text = "Already Have a Code?",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = CardSnapColors.NavyPrimary
+                            )
+                        }
+
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    isLoading = true
+                                    val result = proAuthManager.restorePurchases()
+                                    isLoading = false
+                                    if (result.getOrDefault(false)) {
+                                        onJoinPro()
+                                    } else {
+                                        errorMessage = "No eligible previous purchase found."
+                                    }
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text(
+                                text = "Restore Purchases",
+                                fontSize = 12.sp,
+                                color = CardSnapColors.TealDark,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    "email" -> {
+                        Text(
+                            text = "Enter your email address",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CardSnapColors.NavyPrimary
+                        )
+                        OutlinedTextField(
+                            value = emailInput,
+                            onValueChange = { emailInput = it },
+                            placeholder = { Text("Enter your email address") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (errorMessage.isNotBlank()) {
+                            Text(
+                                text = errorMessage,
+                                fontSize = 12.sp,
+                                color = Color.Red
+                            )
+                        }
+                    }
+                    "verify" -> {
+                        Text(
+                            text = "Enter the verification code sent to your email",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CardSnapColors.NavyPrimary
+                        )
+                        OutlinedTextField(
+                            value = codeInput,
+                            onValueChange = { codeInput = it },
+                            placeholder = { Text("Enter the verification code sent to your email") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (errorMessage.isNotBlank()) {
+                            Text(
+                                text = errorMessage,
+                                fontSize = 12.sp,
+                                color = Color.Red
+                            )
+                        }
+                    }
+                }
+
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        color = CardSnapColors.TealPrimary,
+                        modifier = Modifier.size(24.dp).align(Alignment.CenterHorizontally)
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    if (step != "choices") {
+                        step = "choices"
+                        errorMessage = ""
+                    } else {
+                        onDismiss()
+                    }
+                }
+            ) {
                 Text(
-                    text = proPriceLabel(lang, "dialog_offer"),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CardSnapColors.TealDark
-                )
-                Text(
-                    text = uiText(
-                        lang,
-                        "• Back-side scan & gallery upload\n• Full Business QR fields\n• Direct email sync & .vcf/.csv import\n• OpenAI & Claude AI extractors",
-                        "• 裏面スキャン＆ギャラリー読込\n• ビジネスQRの全項目\n• 直接メール同期 & .vcf/.csv読込\n• OpenAI・Claude AI抽出に対応"
-                    ),
-                    fontSize = 12.sp,
+                    text = if (step != "choices") "Back" else uiText(lang, "Not Now", "あとで"),
                     color = CardSnapColors.TextSecondary
                 )
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(uiText(lang, "Not Now", "あとで"), color = CardSnapColors.TextSecondary)
-            }
-        },
         confirmButton = {
-            Button(
-                onClick = onJoinPro,
-                colors = tealButtonColors(),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text(
-                    text = proPriceLabel(lang, "dialog_button"),
-                    fontWeight = FontWeight.SemiBold
-                )
+            when (step) {
+                "email" -> {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                isLoading = true
+                                errorMessage = ""
+                                val result = proAuthManager.requestVerificationCode(emailInput)
+                                isLoading = false
+                                if (result.isSuccess) {
+                                    step = "verify"
+                                } else {
+                                    errorMessage = result.exceptionOrNull()?.message ?: "This email is not eligible for code verification. Please purchase Pro."
+                                }
+                            }
+                        },
+                        colors = tealButtonColors(),
+                        shape = RoundedCornerShape(10.dp),
+                        enabled = emailInput.isNotBlank() && !isLoading
+                    ) {
+                        Text(text = "Send Code", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                "verify" -> {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                isLoading = true
+                                errorMessage = ""
+                                val result = proAuthManager.verifyCode(emailInput, codeInput)
+                                isLoading = false
+                                if (result.isSuccess) {
+                                    onJoinPro()
+                                } else {
+                                    errorMessage = result.exceptionOrNull()?.message ?: "Invalid or expired verification code. Please try again."
+                                }
+                            }
+                        },
+                        colors = tealButtonColors(),
+                        shape = RoundedCornerShape(10.dp),
+                        enabled = codeInput.isNotBlank() && !isLoading
+                    ) {
+                        Text(text = "Verify", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                else -> {
+                    // Handled inside choices view buttons
+                }
             }
         }
     )
@@ -905,7 +1055,6 @@ fun QueueScreen(
     syncingCardId: String?,
     onManualAddClick: () -> Unit,
     onScanFrontClick: () -> Unit,
-    onPickFrontGalleryClick: () -> Unit,
     onScanBackClick: () -> Unit,
     onClearSidesClick: () -> Unit,
     onExtractCardClick: () -> Unit,
@@ -918,12 +1067,12 @@ fun QueueScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Card(
                     shape = CardShape,
@@ -932,24 +1081,50 @@ fun QueueScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = uiText(lang, "Business Card Capture", "名刺スキャン"),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CardSnapColors.NavyPrimary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = CardSnapColors.TealContainer,
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.DocumentScanner,
+                                            contentDescription = null,
+                                            tint = CardSnapColors.TealPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = uiText(lang, "Business Card Capture", "名刺スキャン"),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CardSnapColors.NavyPrimary
+                                    )
+                                    Text(
+                                        text = uiText(lang, "Scan & extract with AI", "AIでスキャンして自動抽出"),
+                                        fontSize = 12.sp,
+                                        color = CardSnapColors.TextSecondary
+                                    )
+                                }
+                            }
                             if (frontUri != null || backUri != null) {
                                 TextButton(
                                     onClick = onClearSidesClick,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
                                         text = uiText(lang, "Reset", "リセット"),
@@ -961,68 +1136,78 @@ fun QueueScreen(
                             }
                         }
 
-                        if (frontUri == null) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (frontUri != null) CardSnapColors.TealContainer.copy(alpha = 0.4f) else CardSnapColors.CardSurface,
+                                border = navyTealBorder(if (frontUri != null) CardSnapColors.TealPrimary else CardSnapColors.BorderOutline),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(110.dp)
+                                    .clickable(enabled = !isProcessingScan) { onScanFrontClick() }
                             ) {
-                                Button(
-                                    onClick = onScanFrontClick,
-                                    enabled = !isProcessingScan,
-                                    colors = tealButtonColors(),
-                                    shape = RoundedCornerShape(12.dp),
+                                Column(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
+                                        .fillMaxSize()
+                                        .padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.CameraAlt,
+                                        imageVector = if (frontUri != null) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
                                         contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = if (frontUri != null) CardSnapColors.TealPrimary else CardSnapColors.NavyPrimary,
+                                        modifier = Modifier.size(28.dp)
                                     )
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.height(8.dp))
                                     Text(
-                                        text = uiText(lang, "Tap to Scan", "タップしてスキャン"),
-                                        fontWeight = FontWeight.SemiBold
+                                        text = if (frontUri != null) uiText(lang, "Front Captured", "表面取得済み") else uiText(lang, "Scan Front", "表面スキャン"),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CardSnapColors.NavyPrimary,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (frontUri != null) uiText(lang, "Tap to Retake", "タップして再撮影") else uiText(lang, "Required", "必須"),
+                                        fontSize = 10.sp,
+                                        color = CardSnapColors.TextSecondary
                                     )
                                 }
-                                Text(
-                                    text = if (isPro && twoSidedMode) {
-                                        uiText(lang, "Front + Back Enabled (Pro)", "表面＋裏面 有効（Pro）")
-                                    } else {
-                                        uiText(lang, "Front-Side Scan Mode", "表面スキャンモード")
-                                    },
-                                    fontSize = 11.sp,
-                                    color = CardSnapColors.TextSecondary
-                                )
                             }
 
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isPro && backUri != null) CardSnapColors.TealContainer.copy(alpha = 0.3f) else CardSnapColors.SubtleSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isPro && backUri != null) CardSnapColors.TealContainer.copy(alpha = 0.4f) else CardSnapColors.CardSurface,
                                 border = navyTealBorder(if (isPro && backUri != null) CardSnapColors.TealPrimary else CardSnapColors.BorderOutline),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(110.dp)
                                     .clickable(enabled = !isProcessingScan) { onScanBackClick() }
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.Center
                                 ) {
                                     if (!isPro) {
                                         Icon(
                                             imageVector = Icons.Default.Lock,
                                             contentDescription = null,
                                             tint = CardSnapColors.TealDark,
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(26.dp)
                                         )
+                                        Spacer(Modifier.height(8.dp))
                                         Text(
                                             text = uiText(lang, "Scan Back", "裏面スキャン"),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary
+                                            color = CardSnapColors.NavyPrimary,
+                                            maxLines = 1
                                         )
                                         Text(
                                             text = "PRO",
@@ -1035,20 +1220,18 @@ fun QueueScreen(
                                             imageVector = Icons.Default.AddAPhoto,
                                             contentDescription = null,
                                             tint = CardSnapColors.TealPrimary,
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(26.dp)
                                         )
+                                        Spacer(Modifier.height(8.dp))
                                         Text(
                                             text = uiText(lang, "Scan Back", "裏面スキャン"),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary
+                                            color = CardSnapColors.NavyPrimary,
+                                            maxLines = 1
                                         )
                                         Text(
-                                            text = if (twoSidedMode) {
-                                                uiText(lang, "Optional", "任意")
-                                            } else {
-                                                uiText(lang, "Enable in Settings", "設定で有効化")
-                                            },
+                                            text = uiText(lang, "Optional", "任意"),
                                             fontSize = 10.sp,
                                             color = CardSnapColors.TextSecondary
                                         )
@@ -1057,13 +1240,15 @@ fun QueueScreen(
                                             imageVector = Icons.Default.CheckCircle,
                                             contentDescription = null,
                                             tint = CardSnapColors.TealPrimary,
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(26.dp)
                                         )
+                                        Spacer(Modifier.height(8.dp))
                                         Text(
                                             text = uiText(lang, "Back Captured", "裏面取得済み"),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary
+                                            color = CardSnapColors.NavyPrimary,
+                                            maxLines = 1
                                         )
                                         Text(
                                             text = uiText(lang, "Tap to Retake", "タップして再撮影"),
@@ -1086,7 +1271,7 @@ fun QueueScreen(
                                     .height(50.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.DocumentScanner,
+                                    imageVector = Icons.Default.Star,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -1118,63 +1303,27 @@ fun QueueScreen(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                OutlinedButton(
+                    onClick = onManualAddClick,
+                    enabled = !isProcessingScan && !isSyncing && syncingCardId == null,
+                    border = navyTealBorder(CardSnapColors.NavyPrimary),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onPickFrontGalleryClick,
-                        enabled = !isProcessingScan && !isSyncing && syncingCardId == null,
-                        border = navyTealBorder(CardSnapColors.NavyPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isPro) Icons.Default.PhotoLibrary else Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = CardSnapColors.NavyPrimary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (isPro) {
-                                uiText(lang, "Gallery", "ギャラリー")
-                            } else {
-                                uiText(lang, "Gallery • Pro", "ギャラリー • Pro")
-                            },
-                            color = CardSnapColors.NavyPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onManualAddClick,
-                        enabled = !isProcessingScan && !isSyncing && syncingCardId == null,
-                        border = navyTealBorder(CardSnapColors.NavyPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PersonAdd,
-                            contentDescription = null,
-                            tint = CardSnapColors.NavyPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = uiText(lang, "Manual", "手動入力"),
-                            color = CardSnapColors.NavyPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = CardSnapColors.NavyPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = uiText(lang, "Add Manually", "手動で入力"),
+                        color = CardSnapColors.NavyPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -1362,6 +1511,32 @@ fun QueueScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+
+                            if (com.example.cardsnap.BuildConfig.DEBUG && card.rawOcrLines.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = CardSnapColors.SubtleSurface,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(8.dp)) {
+                                        Text(
+                                            text = "Raw OCR Lines (Debug Only):",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CardSnapColors.NavyPrimary
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        card.rawOcrLines.forEachIndexed { idx, rawLine ->
+                                            Text(
+                                                text = "${idx + 1}. $rawLine",
+                                                fontSize = 11.sp,
+                                                color = CardSnapColors.TextSecondary
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1742,6 +1917,21 @@ fun EditCardDialog(
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(uiText(lang, "Address", "住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = japaneseAddress, onValueChange = { japaneseAddress = it }, label = { Text(uiText(lang, "Japanese Address", "日本語住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(uiText(lang, "Notes", "メモ")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+
+                if (com.example.cardsnap.BuildConfig.DEBUG && card.rawOcrLines.isNotEmpty()) {
+                    Text("RAW OCR LINES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CardSnapColors.TealDark)
+                    Card(
+                        shape = RoundedCornerShape(8.dp),
+                        colors = navyTealCardColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            card.rawOcrLines.forEachIndexed { index, line ->
+                                Text("${index + 1}: $line", fontSize = 12.sp, color = CardSnapColors.NavyPrimary)
+                            }
+                        }
+                    }
+                }
             }
         },
         dismissButton = {
