@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 data class ParsedCardFields(
     val fullName: String = "",
@@ -14,7 +14,7 @@ data class ParsedCardFields(
     val notes: String = ""
 )
 
-object CardSnapParserEngine {
+object MeishiReaderParserEngine {
 
     private val titleKeywords = setOf(
         "ceo", "cto", "cfo", "coo", "president", "vp", "vice president", "director",

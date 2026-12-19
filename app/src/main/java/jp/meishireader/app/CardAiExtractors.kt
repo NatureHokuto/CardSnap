@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.max
@@ -118,167 +119,136 @@ private fun parseScannedCardJson(rawText: String, methodLabel: String): ScannedC
 suspend fun extractWithOpenAi(
     context: Context,
     frontUri: Uri,
-    backUri: Uri? = null,
-    apiKey: String,
-    model: String = "gpt-6-luna"
+    backUri: Uri?,
+    apiKey: String
 ): Result<ScannedCard> = withContext(Dispatchers.IO) {
     runCatching {
-        require(apiKey.isNotBlank()) { "OpenAI API key is empty" }
-        val frontB64 = encodeUriToBase64Jpeg(context, frontUri)
-            ?: error("Unable to read front card image")
-        val backB64 = backUri?.let { encodeUriToBase64Jpeg(context, it) }
+        val frontBase64 = encodeUriToBase64Jpeg(context, frontUri)
+            ?: error("Failed to read front image")
+        val backBase64 = backUri?.let { encodeUriToBase64Jpeg(context, it) }
+
+        val url = URL("https://api.openai.com/v1/chat/completions")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            doOutput = true
+            connectTimeout = 30000
+            readTimeout = 30000
+        }
 
         val contentArray = JSONArray().apply {
-            put(
-                JSONObject()
-                    .put("type", "text")
-                    .put("text", CARD_EXTRACTION_PROMPT)
-            )
-            put(
-                JSONObject()
-                    .put("type", "image_url")
-                    .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$frontB64"))
-            )
-            if (backB64 != null) {
-                put(
-                    JSONObject()
-                        .put("type", "image_url")
-                        .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$backB64"))
-                )
+            put(JSONObject().put("type", "text").put("text", CARD_EXTRACTION_PROMPT))
+            put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$frontBase64")))
+            if (backBase64 != null) {
+                put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$backBase64")))
             }
         }
 
-        val payload = JSONObject()
-            .put("model", model)
-            .put("response_format", JSONObject().put("type", "json_object"))
-            .put(
-                "messages",
-                JSONArray().put(
-                    JSONObject()
-                        .put("role", "user")
-                        .put("content", contentArray)
-                )
-            )
+        val messagesArray = JSONArray().put(
+            JSONObject()
+                .put("role", "user")
+                .put("content", contentArray)
+        )
 
-        val conn = (URL("https://api.openai.com/v1/chat/completions").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 45_000
-            doOutput = true
-            setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        val requestBody = JSONObject()
+            .put("model", "gpt-4o-mini")
+            .put("messages", messagesArray)
+            .put("max_tokens", 1000)
+            .put("temperature", 0.1)
+
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(requestBody.toString()) }
+
+        val responseCode = conn.responseCode
+        if (responseCode != HttpURLConnection.HTTP_OK) {
+            val err = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull() ?: "HTTP $responseCode"
+            error("OpenAI error: $err")
         }
 
-        conn.outputStream.use { os ->
-            os.write(payload.toString().toByteArray(Charsets.UTF_8))
-        }
+        val responseString = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        val root = JSONObject(responseString)
+        val choices = root.getJSONArray("choices")
+        val firstChoice = choices.getJSONObject(0)
+        val message = firstChoice.getJSONObject("message")
+        val rawContent = message.getString("content")
 
-        val code = conn.responseCode
-        val responseBody = (if (code in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader(Charsets.UTF_8)
-            ?.use { it.readText() }
-            .orEmpty()
-        conn.disconnect()
-
-        check(code in 200..299) { "OpenAI API error ($code)" }
-
-        val root = JSONObject(responseBody)
-        val contentText = root.optJSONArray("choices")
-            ?.optJSONObject(0)
-            ?.optJSONObject("message")
-            ?.optString("content", "")
-            .orEmpty()
-
-        check(contentText.isNotBlank()) { "OpenAI returned empty content" }
-        parseScannedCardJson(contentText, methodLabel = "OpenAI")
+        val method = if (backBase64 != null) "OpenAI GPT-4o-mini (2-Sided)" else "OpenAI GPT-4o-mini"
+        parseScannedCardJson(rawContent, method)
     }
 }
 
 suspend fun extractWithClaude(
     context: Context,
     frontUri: Uri,
-    backUri: Uri? = null,
-    apiKey: String,
-    model: String = "claude-sonnet-5-5"
+    backUri: Uri?,
+    apiKey: String
 ): Result<ScannedCard> = withContext(Dispatchers.IO) {
     runCatching {
-        require(apiKey.isNotBlank()) { "Claude API key is empty" }
-        val frontB64 = encodeUriToBase64Jpeg(context, frontUri)
-            ?: error("Unable to read front card image")
-        val backB64 = backUri?.let { encodeUriToBase64Jpeg(context, it) }
+        val frontBase64 = encodeUriToBase64Jpeg(context, frontUri)
+            ?: error("Failed to read front image")
+        val backBase64 = backUri?.let { encodeUriToBase64Jpeg(context, it) }
 
-        fun imageBlock(base64Data: String) = JSONObject()
-            .put("type", "image")
-            .put(
-                "source",
-                JSONObject()
-                    .put("type", "base64")
-                    .put("media_type", "image/jpeg")
-                    .put("data", base64Data)
-            )
-
-        val contentArray = JSONArray().apply {
-            put(imageBlock(frontB64))
-            if (backB64 != null) {
-                put(imageBlock(backB64))
-            }
-            put(
-                JSONObject()
-                    .put("type", "text")
-                    .put("text", CARD_EXTRACTION_PROMPT)
-            )
-        }
-
-        val payload = JSONObject()
-            .put("model", model)
-            .put("max_tokens", 1024)
-            .put(
-                "messages",
-                JSONArray().put(
-                    JSONObject()
-                        .put("role", "user")
-                        .put("content", contentArray)
-                )
-            )
-
-        val conn = (URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection).apply {
+        val url = URL("https://api.anthropic.com/v1/messages")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 45_000
-            doOutput = true
             setRequestProperty("x-api-key", apiKey.trim())
             setRequestProperty("anthropic-version", "2023-06-01")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            doOutput = true
+            connectTimeout = 30000
+            readTimeout = 30000
         }
 
-        conn.outputStream.use { os ->
-            os.write(payload.toString().toByteArray(Charsets.UTF_8))
-        }
-
-        val code = conn.responseCode
-        val responseBody = (if (code in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader(Charsets.UTF_8)
-            ?.use { it.readText() }
-            .orEmpty()
-        conn.disconnect()
-
-        check(code in 200..299) { "Claude API error ($code)" }
-
-        val root = JSONObject(responseBody)
-        val contentBlocks = root.optJSONArray("content")
-        val combinedText = buildString {
-            if (contentBlocks != null) {
-                for (i in 0 until contentBlocks.length()) {
-                    val block = contentBlocks.optJSONObject(i) ?: continue
-                    if (block.optString("type") == "text") {
-                        append(block.optString("text"))
-                    }
-                }
+        val contentArray = JSONArray().apply {
+            put(
+                JSONObject()
+                    .put("type", "image")
+                    .put("source", JSONObject()
+                        .put("type", "base64")
+                        .put("media_type", "image/jpeg")
+                        .put("data", frontBase64)
+                    )
+            )
+            if (backBase64 != null) {
+                put(
+                    JSONObject()
+                        .put("type", "image")
+                        .put("source", JSONObject()
+                            .put("type", "base64")
+                            .put("media_type", "image/jpeg")
+                            .put("data", backBase64)
+                        )
+                )
             }
+            put(JSONObject().put("type", "text").put("text", CARD_EXTRACTION_PROMPT))
         }
 
-        check(combinedText.isNotBlank()) { "Claude returned empty content" }
-        parseScannedCardJson(combinedText, methodLabel = "Claude")
+        val messagesArray = JSONArray().put(
+            JSONObject()
+                .put("role", "user")
+                .put("content", contentArray)
+        )
+
+        val requestBody = JSONObject()
+            .put("model", "claude-3-5-sonnet-20241022")
+            .put("max_tokens", 1000)
+            .put("messages", messagesArray)
+
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(requestBody.toString()) }
+
+        val responseCode = conn.responseCode
+        if (responseCode != HttpURLConnection.HTTP_OK) {
+            val err = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull() ?: "HTTP $responseCode"
+            error("Claude error: $err")
+        }
+
+        val responseString = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        val root = JSONObject(responseString)
+        val contentList = root.getJSONArray("content")
+        val rawContent = contentList.getJSONObject(0).getString("text")
+
+        val method = if (backBase64 != null) "Claude 3.5 Sonnet (2-Sided)" else "Claude 3.5 Sonnet"
+        parseScannedCardJson(rawContent, method)
     }
 }
 
@@ -290,10 +260,10 @@ data class AiExtractionResult(
 suspend fun executeWithCloudFallback(
     cloudCall: suspend () -> ScannedCard,
     offlineCall: suspend () -> ScannedCard
-): AiExtractionResult {
-    return try {
-        val card = cloudCall()
-        AiExtractionResult(card, true)
+): AiExtractionResult = withContext(Dispatchers.IO) {
+    try {
+        val cloudCard = cloudCall()
+        AiExtractionResult(cloudCard, true)
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         val fallback = offlineCall()
@@ -340,7 +310,6 @@ suspend fun extractCardWithProvider(
             }
         },
         offlineCall = {
-            // Offline call does not accept an API key
             CardExtractor.processCardSides(
                 context = context,
                 frontUri = frontUri,

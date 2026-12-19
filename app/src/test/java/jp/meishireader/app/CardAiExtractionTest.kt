@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

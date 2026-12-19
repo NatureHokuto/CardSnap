@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import android.content.ContentProviderOperation
 import android.content.Context
@@ -15,7 +15,7 @@ data class SyncResult(
 
 object ContactsSyncHelper {
 
-    private const val TAG = "CardSnapSync"
+    private const val TAG = "MeishiReaderSync"
 
     /**
      * Discovers Google/Gmail accounts already syncing with Android Contacts

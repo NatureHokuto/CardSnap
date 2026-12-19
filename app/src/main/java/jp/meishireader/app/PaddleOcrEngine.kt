@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -14,7 +14,7 @@ data class OcrTextLine(
 
 object PaddleOcrEngine {
     private const val TAG = "PaddleOcrEngine"
-    private const val BRIDGE_CLASS = "com.example.cardsnap.paddle.PaddleOcrBridge"
+    private const val BRIDGE_CLASS = "jp.meishireader.app.paddle.PaddleOcrBridge"
 
     @Volatile
     private var initialized = false

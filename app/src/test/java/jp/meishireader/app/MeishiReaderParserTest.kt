@@ -1,11 +1,11 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class CardParserTest {
+class MeishiReaderParserTest {
 
     @Test
     fun testParseInventedJapaneseCard() {
@@ -18,7 +18,7 @@ class CardParserTest {
             "takahashi@tech.co.jp",
             "https://tech.co.jp"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("株式会社テクノロジーソリューションズ", parsed.company)
         assertEquals("髙橋 﨑子", parsed.fullName)
         assertEquals("〒100-0001, 東京都千代田区丸の内1-1-1", parsed.address)
@@ -37,7 +37,7 @@ class CardParserTest {
             "jane@acme.com",
             "www.acme.com"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("Acme Corp.", parsed.company)
         assertEquals("Jane Cooper", parsed.fullName)
         assertEquals("Software Engineer", parsed.jobTitle)
@@ -58,7 +58,7 @@ class CardParserTest {
             "takahashi@tech.co.jp",
             "https://tech.co.jp"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("株式会社テクノロジーソリューションズ", parsed.company)
         assertEquals("営業部", parsed.department)
         assertEquals("代表取締役", parsed.jobTitle)
@@ -81,7 +81,7 @@ class CardParserTest {
             "ＦＡＸ：０６-６７８９-０１２４",
             "ｗａｔａｎａｂｅ＠ｙａｍａｄａ．ｃｏ．ｊｐ"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("有限会社ヤマダ", parsed.company)
         assertEquals("専務取締役", parsed.jobTitle)
         assertEquals("渡邊次郎", parsed.fullName)
@@ -103,7 +103,7 @@ class CardParserTest {
             "jane.cooper@acme.com",
             "www.acme.com"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("Acme Corporation", parsed.company)
         assertEquals("Software Engineering Dept.", parsed.department)
         assertEquals("Chief Technology Officer", parsed.jobTitle)
@@ -126,7 +126,7 @@ class CardParserTest {
             "東京都港区六本木6-10-1",
             "TEL 03-9999-8888"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("合同会社フューチャー", parsed.company)
         assertEquals("山田 太郎", parsed.fullName)
         assertEquals("代表", parsed.jobTitle)
@@ -144,7 +144,7 @@ class CardParserTest {
             "555-0199",
             "victor@acme.com"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("Acme Corp.", parsed.company)
         assertEquals("Victor Stone", parsed.fullName)
         assertEquals("Software Engineer", parsed.jobTitle)
@@ -162,7 +162,7 @@ class CardParserTest {
             "東京都千代田区丸の内1-1-1",
             "TEL 03-1111-2222"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("（株）ネクサス", parsed.company)
         assertEquals("市村 健", parsed.fullName)
         assertEquals("東京都千代田区丸の内1-1-1", parsed.address)
@@ -176,7 +176,7 @@ class CardParserTest {
             "Software Engineer",
             "jane@nexora.com"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("Nexora", parsed.company)
         assertEquals("Jane Cooper", parsed.fullName)
     }
@@ -189,7 +189,7 @@ class CardParserTest {
             "jane@acme.com",
             "support@acme.com"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("jane@acme.com", parsed.email)
         assertTrue(parsed.notes.contains("Other Emails: support@acme.com"))
     }
@@ -202,7 +202,7 @@ class CardParserTest {
             "ISO 9001 Certified Company",
             "jane@acme.com"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("Acme Corp.", parsed.company)
         assertEquals("Jane Cooper", parsed.fullName)
         assertTrue(parsed.notes.contains("ISO 9001 Certified Company"))
@@ -216,7 +216,7 @@ class CardParserTest {
             "123 Main Street",
             "555-0199"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("123 Main Street", parsed.address)
     }
 
@@ -228,7 +228,7 @@ class CardParserTest {
             "TEL 03-1234-5678",
             "TEL 03-1234-5679 (Ext. 101)"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("03-1234-5678", parsed.workPhone)
         assertFalse(parsed.notes.contains("TEL 03-1234-5678"))
         assertTrue(parsed.notes.contains("(Ext. 101)"))
@@ -243,7 +243,7 @@ class CardParserTest {
             "M: 090-1234-5678",
             "T: 03-1234-5677"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("03-1234-5679", parsed.fax)
         assertEquals("090-1234-5678", parsed.mobilePhone)
         assertEquals("03-1234-5677", parsed.workPhone)
@@ -259,7 +259,7 @@ class CardParserTest {
             "北区赤羽1-2-3",
             "TEL 03-1111-2222"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("市村 健", parsed.fullName)
         assertTrue(parsed.address.contains("港区芝公園1-2-3"))
         assertTrue(parsed.address.contains("北区赤羽1-2-3"))
@@ -273,7 +273,7 @@ class CardParserTest {
             "代表",
             "123 Main Street"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("", parsed.company)
         assertEquals("山田 太郎", parsed.fullName)
     }
@@ -289,7 +289,7 @@ class CardParserTest {
             "Tel：03-0000-1111（内線 22222） 03-0000-2222（直通）",
             "E-mail：KENICHI_YAMAMOTO@example.go.jp"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("山本 健一", parsed.fullName)
         assertEquals("架空省", parsed.company)
         assertTrue(parsed.department.contains("地球環境局"))
@@ -314,7 +314,7 @@ class CardParserTest {
             "M +81(0)70 0000 1111 | T +81(0)3 0000 2222",
             "Hanako.Yamada@example.org | https://example.org/en/"
         )
-        val parsed = CardSnapParserEngine.parseLines(lines)
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
         assertEquals("Hanako YAMADA", parsed.fullName)
         assertEquals("Example Action Japan", parsed.company)
         assertEquals("Engagement Lead / Analyst", parsed.jobTitle)

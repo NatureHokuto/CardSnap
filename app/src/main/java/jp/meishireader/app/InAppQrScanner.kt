@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import android.app.Activity
 import android.content.Context
@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -125,7 +124,7 @@ fun InAppQrScannerDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isDecoding) onDismiss() },
-        containerColor = CardSnapColors.CardSurface,
+        containerColor = MeishiReaderColors.CardSurface,
         shape = CardShape,
         title = {
             Row(
@@ -134,13 +133,13 @@ fun InAppQrScannerDialog(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = CardSnapColors.TealContainer,
+                    color = MeishiReaderColors.TealContainer,
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.QrCodeScanner,
                         contentDescription = null,
-                        tint = CardSnapColors.TealDark,
+                        tint = MeishiReaderColors.TealDark,
                         modifier = Modifier.padding(8.dp)
                     )
                 }
@@ -149,12 +148,12 @@ fun InAppQrScannerDialog(
                         text = "Meishi Reader Pro QR Scan",
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = CardSnapColors.NavyPrimary
+                        color = MeishiReaderColors.NavyPrimary
                     )
                     Text(
                         text = "In-app QR decoder • vCard, MECARD, URL & text",
                         fontSize = 12.sp,
-                        color = CardSnapColors.TealDark
+                        color = MeishiReaderColors.TealDark
                     )
                 }
             }
@@ -166,14 +165,14 @@ fun InAppQrScannerDialog(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = CardSnapColors.SubtleSurface,
+                    color = MeishiReaderColors.SubtleSurface,
                     border = navyTealBorder(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = statusMessage,
                         fontSize = 13.sp,
-                        color = CardSnapColors.TextPrimary,
+                        color = MeishiReaderColors.TextPrimary,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
@@ -184,11 +183,11 @@ fun InAppQrScannerDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(CardSnapColors.TealContainer, RoundedCornerShape(12.dp))
+                            .background(MeishiReaderColors.TealContainer, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = CardSnapColors.TealPrimary,
+                            color = MeishiReaderColors.TealPrimary,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(20.dp)
                         )
@@ -196,7 +195,7 @@ fun InAppQrScannerDialog(
                             text = "Reading QR code...",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = CardSnapColors.OnTealContainer
+                            color = MeishiReaderColors.OnTealContainer
                         )
                     }
                 }
@@ -222,7 +221,7 @@ fun InAppQrScannerDialog(
                 OutlinedButton(
                     onClick = { galleryQrLauncher.launch("image/*") },
                     enabled = !isDecoding,
-                    border = navyTealBorder(CardSnapColors.TealPrimary),
+                    border = navyTealBorder(MeishiReaderColors.TealPrimary),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -231,13 +230,13 @@ fun InAppQrScannerDialog(
                     Icon(
                         imageVector = Icons.Default.PhotoLibrary,
                         contentDescription = null,
-                        tint = CardSnapColors.TealPrimary,
+                        tint = MeishiReaderColors.TealPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "Pick QR Image from Gallery",
-                        color = CardSnapColors.TealDark,
+                        color = MeishiReaderColors.TealDark,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -248,7 +247,7 @@ fun InAppQrScannerDialog(
                 onClick = onDismiss,
                 enabled = !isDecoding
             ) {
-                Text("Close", color = CardSnapColors.TextSecondary, fontWeight = FontWeight.SemiBold)
+                Text("Close", color = MeishiReaderColors.TextSecondary, fontWeight = FontWeight.SemiBold)
             }
         }
     )

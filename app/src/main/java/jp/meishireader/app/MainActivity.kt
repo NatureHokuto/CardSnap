@@ -1,6 +1,6 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
-import com.example.cardsnap.BuildConfig
+import jp.meishireader.app.R
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -161,8 +160,8 @@ class MainActivity : ComponentActivity() {
             val localizedContext = remember(activeLanguage) {
                 contextForLanguage(this@MainActivity, activeLanguage)
             }
-            CardSnapTheme {
-                CardSnapApp(
+            MeishiReaderTheme {
+                MeishiReaderApp(
                     activity = this@MainActivity,
                     uiContext = localizedContext,
                     storage = storage,
@@ -178,7 +177,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CardSnapApp(
+fun MeishiReaderApp(
     activity: Activity,
     uiContext: Context,
     storage: LocalStorage,
@@ -373,8 +372,6 @@ fun CardSnapApp(
         }
     }
 
-
-
     val scannerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { activityResult ->
@@ -495,7 +492,7 @@ fun CardSnapApp(
     }
 
     Scaffold(
-        containerColor = CardSnapColors.ScreenBackground,
+        containerColor = MeishiReaderColors.ScreenBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             MeishiTopHeader(
@@ -506,7 +503,7 @@ fun CardSnapApp(
                         if (!isPro) {
                             Surface(
                                 shape = PillShape,
-                                color = CardSnapColors.TealContainer,
+                                color = MeishiReaderColors.TealContainer,
                                 modifier = Modifier.clickable {
                                     promptJoinPro(uiText(activeLanguage, "Meishi Reader Pro", "Meishi Reader Pro"))
                                 }
@@ -519,14 +516,14 @@ fun CardSnapApp(
                                     Icon(
                                         imageVector = Icons.Default.Star,
                                         contentDescription = null,
-                                        tint = CardSnapColors.TealDark,
+                                        tint = MeishiReaderColors.TealDark,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
                                         text = "PRO",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = CardSnapColors.TealDark
+                                        color = MeishiReaderColors.TealDark
                                     )
                                 }
                             }
@@ -536,14 +533,14 @@ fun CardSnapApp(
                             Icon(
                                 imageVector = Icons.Default.Language,
                                 contentDescription = "Language",
-                                tint = CardSnapColors.TealPrimary,
+                                tint = MeishiReaderColors.TealPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = if (activeLanguage == "ja") "EN" else "日本語",
                                 fontWeight = FontWeight.SemiBold,
-                                color = CardSnapColors.NavyPrimary
+                                color = MeishiReaderColors.NavyPrimary
                             )
                         }
                     }
@@ -552,7 +549,7 @@ fun CardSnapApp(
         },
         bottomBar = {
             NavigationBar(
-                containerColor = CardSnapColors.CardSurface,
+                containerColor = MeishiReaderColors.CardSurface,
                 tonalElevation = 0.dp
             ) {
                 NavigationBarItem(
@@ -563,7 +560,7 @@ fun CardSnapApp(
                             badge = {
                                 if (stagedCards.isNotEmpty()) {
                                     Badge(
-                                        containerColor = CardSnapColors.TealPrimary,
+                                        containerColor = MeishiReaderColors.TealPrimary,
                                         contentColor = Color.White
                                     ) {
                                         Text("${stagedCards.size}")
@@ -576,11 +573,11 @@ fun CardSnapApp(
                     },
                     label = { Text(uiText(activeLanguage, "Scan", "スキャン")) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = CardSnapColors.NavyPrimary,
-                        selectedTextColor = CardSnapColors.NavyPrimary,
-                        indicatorColor = CardSnapColors.TealContainer,
-                        unselectedIconColor = CardSnapColors.TextSecondary,
-                        unselectedTextColor = CardSnapColors.TextSecondary
+                        selectedIconColor = MeishiReaderColors.NavyPrimary,
+                        selectedTextColor = MeishiReaderColors.NavyPrimary,
+                        indicatorColor = MeishiReaderColors.TealContainer,
+                        unselectedIconColor = MeishiReaderColors.TextSecondary,
+                        unselectedTextColor = MeishiReaderColors.TextSecondary
                     )
                 )
                 NavigationBarItem(
@@ -589,11 +586,11 @@ fun CardSnapApp(
                     icon = { Icon(Icons.Outlined.QrCode2, contentDescription = null) },
                     label = { Text(uiText(activeLanguage, "My QR", "マイQR")) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = CardSnapColors.NavyPrimary,
-                        selectedTextColor = CardSnapColors.NavyPrimary,
-                        indicatorColor = CardSnapColors.TealContainer,
-                        unselectedIconColor = CardSnapColors.TextSecondary,
-                        unselectedTextColor = CardSnapColors.TextSecondary
+                        selectedIconColor = MeishiReaderColors.NavyPrimary,
+                        selectedTextColor = MeishiReaderColors.NavyPrimary,
+                        indicatorColor = MeishiReaderColors.TealContainer,
+                        unselectedIconColor = MeishiReaderColors.TextSecondary,
+                        unselectedTextColor = MeishiReaderColors.TextSecondary
                     )
                 )
                 NavigationBarItem(
@@ -610,11 +607,11 @@ fun CardSnapApp(
                     icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
                     label = { Text(uiText(activeLanguage, "Settings", "設定")) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = CardSnapColors.NavyPrimary,
-                        selectedTextColor = CardSnapColors.NavyPrimary,
-                        indicatorColor = CardSnapColors.TealContainer,
-                        unselectedIconColor = CardSnapColors.TextSecondary,
-                        unselectedTextColor = CardSnapColors.TextSecondary
+                        selectedIconColor = MeishiReaderColors.NavyPrimary,
+                        selectedTextColor = MeishiReaderColors.NavyPrimary,
+                        indicatorColor = MeishiReaderColors.TealContainer,
+                        unselectedIconColor = MeishiReaderColors.TextSecondary,
+                        unselectedTextColor = MeishiReaderColors.TextSecondary
                     )
                 )
             }
@@ -623,7 +620,7 @@ fun CardSnapApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CardSnapColors.ScreenBackground)
+                .background(MeishiReaderColors.ScreenBackground)
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
@@ -809,7 +806,7 @@ fun JoinProDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = CardSnapColors.CardSurface,
+        containerColor = MeishiReaderColors.CardSurface,
         shape = CardShape,
         title = {
             Row(
@@ -819,13 +816,13 @@ fun JoinProDialog(
                 Icon(
                     imageVector = Icons.Default.Star,
                     contentDescription = null,
-                    tint = CardSnapColors.TealPrimary
+                    tint = MeishiReaderColors.TealPrimary
                 )
                 Text(
                     text = uiText(lang, "Join Meishi Reader Pro", "Meishi Reader Proに参加"),
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = CardSnapColors.NavyPrimary
+                    color = MeishiReaderColors.NavyPrimary
                 )
             }
         },
@@ -840,7 +837,7 @@ fun JoinProDialog(
                         ),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = CardSnapColors.NavyDark
+                        color = MeishiReaderColors.NavyDark
                     )
                 }
 
@@ -850,7 +847,7 @@ fun JoinProDialog(
                             text = proPriceLabel(lang, "dialog_offer"),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CardSnapColors.TealDark
+                            color = MeishiReaderColors.TealDark
                         )
                         Text(
                             text = uiText(
@@ -859,7 +856,7 @@ fun JoinProDialog(
                                 "• 裏面スキャン＆ギャラリー読込\n• ビジネスQRの全項目\n• 直接メール同期 & .vcf/.csv読込\n• OpenAI・Claude AI抽出に対応"
                             ),
                             fontSize = 12.sp,
-                            color = CardSnapColors.TextSecondary
+                            color = MeishiReaderColors.TextSecondary
                         )
 
                         Spacer(Modifier.height(4.dp))
@@ -881,7 +878,7 @@ fun JoinProDialog(
 
                         OutlinedButton(
                             onClick = { step = "email" },
-                            border = navyTealBorder(CardSnapColors.NavyPrimary),
+                            border = navyTealBorder(MeishiReaderColors.NavyPrimary),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth().height(46.dp)
                         ) {
@@ -889,7 +886,7 @@ fun JoinProDialog(
                                 text = "Already Have a Code?",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
-                                color = CardSnapColors.NavyPrimary
+                                color = MeishiReaderColors.NavyPrimary
                             )
                         }
 
@@ -911,7 +908,7 @@ fun JoinProDialog(
                             Text(
                                 text = "Restore Purchases",
                                 fontSize = 12.sp,
-                                color = CardSnapColors.TealDark,
+                                color = MeishiReaderColors.TealDark,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -921,7 +918,7 @@ fun JoinProDialog(
                             text = "Enter your email address",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CardSnapColors.NavyPrimary
+                            color = MeishiReaderColors.NavyPrimary
                         )
                         OutlinedTextField(
                             value = emailInput,
@@ -943,7 +940,7 @@ fun JoinProDialog(
                             text = "Enter the verification code sent to your email",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CardSnapColors.NavyPrimary
+                            color = MeishiReaderColors.NavyPrimary
                         )
                         OutlinedTextField(
                             value = codeInput,
@@ -964,7 +961,7 @@ fun JoinProDialog(
 
                 if (isLoading) {
                     CircularProgressIndicator(
-                        color = CardSnapColors.TealPrimary,
+                        color = MeishiReaderColors.TealPrimary,
                         modifier = Modifier.size(24.dp).align(Alignment.CenterHorizontally)
                     )
                 }
@@ -983,7 +980,7 @@ fun JoinProDialog(
             ) {
                 Text(
                     text = if (step != "choices") "Back" else uiText(lang, "Not Now", "あとで"),
-                    color = CardSnapColors.TextSecondary
+                    color = MeishiReaderColors.TextSecondary
                 )
             }
         },
@@ -1095,14 +1092,14 @@ fun QueueScreen(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = CardSnapColors.TealContainer,
+                                    color = MeishiReaderColors.TealContainer,
                                     modifier = Modifier.size(38.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Default.DocumentScanner,
                                             contentDescription = null,
-                                            tint = CardSnapColors.TealPrimary,
+                                            tint = MeishiReaderColors.TealPrimary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -1112,12 +1109,12 @@ fun QueueScreen(
                                         text = uiText(lang, "Business Card Capture", "名刺スキャン"),
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = CardSnapColors.NavyPrimary
+                                        color = MeishiReaderColors.NavyPrimary
                                     )
                                     Text(
                                         text = uiText(lang, "Scan & extract with AI", "AIでスキャンして自動抽出"),
                                         fontSize = 12.sp,
-                                        color = CardSnapColors.TextSecondary
+                                        color = MeishiReaderColors.TextSecondary
                                     )
                                 }
                             }
@@ -1128,7 +1125,7 @@ fun QueueScreen(
                                 ) {
                                     Text(
                                         text = uiText(lang, "Reset", "リセット"),
-                                        color = CardSnapColors.TealDark,
+                                        color = MeishiReaderColors.TealDark,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -1142,8 +1139,8 @@ fun QueueScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (frontUri != null) CardSnapColors.TealContainer.copy(alpha = 0.4f) else CardSnapColors.CardSurface,
-                                border = navyTealBorder(if (frontUri != null) CardSnapColors.TealPrimary else CardSnapColors.BorderOutline),
+                                color = if (frontUri != null) MeishiReaderColors.TealContainer.copy(alpha = 0.4f) else MeishiReaderColors.CardSurface,
+                                border = navyTealBorder(if (frontUri != null) MeishiReaderColors.TealPrimary else MeishiReaderColors.BorderOutline),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(110.dp)
@@ -1159,7 +1156,7 @@ fun QueueScreen(
                                     Icon(
                                         imageVector = if (frontUri != null) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
                                         contentDescription = null,
-                                        tint = if (frontUri != null) CardSnapColors.TealPrimary else CardSnapColors.NavyPrimary,
+                                        tint = if (frontUri != null) MeishiReaderColors.TealPrimary else MeishiReaderColors.NavyPrimary,
                                         modifier = Modifier.size(28.dp)
                                     )
                                     Spacer(Modifier.height(8.dp))
@@ -1167,21 +1164,21 @@ fun QueueScreen(
                                         text = if (frontUri != null) uiText(lang, "Front Captured", "表面取得済み") else uiText(lang, "Scan Front", "表面スキャン"),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = CardSnapColors.NavyPrimary,
+                                        color = MeishiReaderColors.NavyPrimary,
                                         maxLines = 1
                                     )
                                     Text(
                                         text = if (frontUri != null) uiText(lang, "Tap to Retake", "タップして再撮影") else uiText(lang, "Required", "必須"),
                                         fontSize = 10.sp,
-                                        color = CardSnapColors.TextSecondary
+                                        color = MeishiReaderColors.TextSecondary
                                     )
                                 }
                             }
 
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isPro && backUri != null) CardSnapColors.TealContainer.copy(alpha = 0.4f) else CardSnapColors.CardSurface,
-                                border = navyTealBorder(if (isPro && backUri != null) CardSnapColors.TealPrimary else CardSnapColors.BorderOutline),
+                                color = if (isPro && backUri != null) MeishiReaderColors.TealContainer.copy(alpha = 0.4f) else MeishiReaderColors.CardSurface,
+                                border = navyTealBorder(if (isPro && backUri != null) MeishiReaderColors.TealPrimary else MeishiReaderColors.BorderOutline),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(110.dp)
@@ -1198,7 +1195,7 @@ fun QueueScreen(
                                         Icon(
                                             imageVector = Icons.Default.Lock,
                                             contentDescription = null,
-                                            tint = CardSnapColors.TealDark,
+                                            tint = MeishiReaderColors.TealDark,
                                             modifier = Modifier.size(26.dp)
                                         )
                                         Spacer(Modifier.height(8.dp))
@@ -1206,20 +1203,20 @@ fun QueueScreen(
                                             text = uiText(lang, "Scan Back", "裏面スキャン"),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary,
+                                            color = MeishiReaderColors.NavyPrimary,
                                             maxLines = 1
                                         )
                                         Text(
                                             text = "PRO",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.TealDark
+                                            color = MeishiReaderColors.TealDark
                                         )
                                     } else if (backUri == null) {
                                         Icon(
                                             imageVector = Icons.Default.AddAPhoto,
                                             contentDescription = null,
-                                            tint = CardSnapColors.TealPrimary,
+                                            tint = MeishiReaderColors.TealPrimary,
                                             modifier = Modifier.size(26.dp)
                                         )
                                         Spacer(Modifier.height(8.dp))
@@ -1227,19 +1224,19 @@ fun QueueScreen(
                                             text = uiText(lang, "Scan Back", "裏面スキャン"),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary,
+                                            color = MeishiReaderColors.NavyPrimary,
                                             maxLines = 1
                                         )
                                         Text(
                                             text = uiText(lang, "Optional", "任意"),
                                             fontSize = 10.sp,
-                                            color = CardSnapColors.TextSecondary
+                                            color = MeishiReaderColors.TextSecondary
                                         )
                                     } else {
                                         Icon(
                                             imageVector = Icons.Default.CheckCircle,
                                             contentDescription = null,
-                                            tint = CardSnapColors.TealPrimary,
+                                            tint = MeishiReaderColors.TealPrimary,
                                             modifier = Modifier.size(26.dp)
                                         )
                                         Spacer(Modifier.height(8.dp))
@@ -1247,13 +1244,13 @@ fun QueueScreen(
                                             text = uiText(lang, "Back Captured", "裏面取得済み"),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary,
+                                            color = MeishiReaderColors.NavyPrimary,
                                             maxLines = 1
                                         )
                                         Text(
                                             text = uiText(lang, "Tap to Retake", "タップして再撮影"),
                                             fontSize = 10.sp,
-                                            color = CardSnapColors.TealDark
+                                            color = MeishiReaderColors.TealDark
                                         )
                                     }
                                 }
@@ -1287,15 +1284,15 @@ fun QueueScreen(
                         if (isProcessingScan) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 LinearProgressIndicator(
-                                    color = CardSnapColors.TealPrimary,
-                                    trackColor = CardSnapColors.TealContainer,
+                                    color = MeishiReaderColors.TealPrimary,
+                                    trackColor = MeishiReaderColors.TealContainer,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 if (processingProgress.isNotBlank()) {
                                     Text(
                                         text = processingProgress,
                                         fontSize = 12.sp,
-                                        color = CardSnapColors.TextSecondary
+                                        color = MeishiReaderColors.TextSecondary
                                     )
                                 }
                             }
@@ -1306,7 +1303,7 @@ fun QueueScreen(
                 OutlinedButton(
                     onClick = onManualAddClick,
                     enabled = !isProcessingScan && !isSyncing && syncingCardId == null,
-                    border = navyTealBorder(CardSnapColors.NavyPrimary),
+                    border = navyTealBorder(MeishiReaderColors.NavyPrimary),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1315,13 +1312,13 @@ fun QueueScreen(
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = null,
-                        tint = CardSnapColors.NavyPrimary,
+                        tint = MeishiReaderColors.NavyPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = uiText(lang, "Add Manually", "手動で入力"),
-                        color = CardSnapColors.NavyPrimary,
+                        color = MeishiReaderColors.NavyPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -1338,7 +1335,7 @@ fun QueueScreen(
                         text = if (lang == "ja") "抽出済み名刺（${cards.size}件）" else "Extracted Cards (${cards.size})",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CardSnapColors.NavyDark,
+                        color = MeishiReaderColors.NavyDark,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1351,7 +1348,7 @@ fun QueueScreen(
                         OutlinedButton(
                             onClick = onClearAll,
                             enabled = !isSyncing && syncingCardId == null && !isProcessingScan,
-                            border = navyTealBorder(CardSnapColors.NavyPrimary),
+                            border = navyTealBorder(MeishiReaderColors.NavyPrimary),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
@@ -1361,13 +1358,13 @@ fun QueueScreen(
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = null,
-                                tint = CardSnapColors.NavyPrimary,
+                                tint = MeishiReaderColors.NavyPrimary,
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = uiText(lang, "Clear All", "すべて削除"),
-                                color = CardSnapColors.NavyPrimary,
+                                color = MeishiReaderColors.NavyPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -1430,7 +1427,7 @@ fun QueueScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = CardSnapColors.NavyContainer,
+                            color = MeishiReaderColors.NavyContainer,
                             modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1438,7 +1435,7 @@ fun QueueScreen(
                                     text = card.fullName.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp,
-                                    color = CardSnapColors.NavyPrimary
+                                    color = MeishiReaderColors.NavyPrimary
                                 )
                             }
                         }
@@ -1457,7 +1454,7 @@ fun QueueScreen(
                                     text = card.fullName.ifBlank { uiText(lang, "Unnamed Contact", "名称未設定の連絡先") },
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = CardSnapColors.NavyPrimary,
+                                    color = MeishiReaderColors.NavyPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -1465,13 +1462,13 @@ fun QueueScreen(
                                 if (card.extractionMethod.isNotBlank()) {
                                     Surface(
                                         shape = PillShape,
-                                        color = CardSnapColors.TealContainer
+                                        color = MeishiReaderColors.TealContainer
                                     ) {
                                         Text(
                                             text = card.extractionMethod,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.TealDark,
+                                            color = MeishiReaderColors.TealDark,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }
@@ -1485,7 +1482,7 @@ fun QueueScreen(
                                 Text(
                                     text = roleOrg,
                                     fontSize = 13.sp,
-                                    color = CardSnapColors.TextSecondary,
+                                    color = MeishiReaderColors.TextSecondary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1496,7 +1493,7 @@ fun QueueScreen(
                                     text = card.email,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = CardSnapColors.TealDark,
+                                    color = MeishiReaderColors.TealDark,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1507,17 +1504,17 @@ fun QueueScreen(
                                 Text(
                                     text = phone,
                                     fontSize = 13.sp,
-                                    color = CardSnapColors.TextPrimary,
+                                    color = MeishiReaderColors.TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
 
-                            if (com.example.cardsnap.BuildConfig.DEBUG && card.rawOcrLines.isNotEmpty()) {
+                            if (BuildConfig.DEBUG && card.rawOcrLines.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = CardSnapColors.SubtleSurface,
+                                    color = MeishiReaderColors.SubtleSurface,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(8.dp)) {
@@ -1525,14 +1522,14 @@ fun QueueScreen(
                                             text = "Raw OCR Lines (Debug Only):",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CardSnapColors.NavyPrimary
+                                            color = MeishiReaderColors.NavyPrimary
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         card.rawOcrLines.forEachIndexed { idx, rawLine ->
                                             Text(
                                                 text = "${idx + 1}. $rawLine",
                                                 fontSize = 11.sp,
-                                                color = CardSnapColors.TextSecondary
+                                                color = MeishiReaderColors.TextSecondary
                                             )
                                         }
                                     }
@@ -1541,7 +1538,7 @@ fun QueueScreen(
                         }
                     }
 
-                    HorizontalDivider(color = CardSnapColors.BorderOutline.copy(alpha = 0.7f))
+                    HorizontalDivider(color = MeishiReaderColors.BorderOutline.copy(alpha = 0.7f))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1555,7 +1552,7 @@ fun QueueScreen(
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = null,
-                                tint = CardSnapColors.NavyPrimary
+                                tint = MeishiReaderColors.NavyPrimary
                             )
                         }
 
@@ -1565,7 +1562,7 @@ fun QueueScreen(
                         ) {
                             if (isThisCardSyncing) {
                                 CircularProgressIndicator(
-                                    color = CardSnapColors.TealPrimary,
+                                    color = MeishiReaderColors.TealPrimary,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -1573,7 +1570,7 @@ fun QueueScreen(
                                 Icon(
                                     imageVector = Icons.Default.Sync,
                                     contentDescription = null,
-                                    tint = CardSnapColors.TealPrimary
+                                    tint = MeishiReaderColors.TealPrimary
                                 )
                             }
                         }
@@ -1585,7 +1582,7 @@ fun QueueScreen(
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = null,
-                                tint = CardSnapColors.TextSecondary
+                                tint = MeishiReaderColors.TextSecondary
                             )
                         }
                     }
@@ -1669,8 +1666,8 @@ fun MyQrCardScreen(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = CardSnapColors.TealContainer,
-                    selectedLabelColor = CardSnapColors.NavyPrimary
+                    selectedContainerColor = MeishiReaderColors.TealContainer,
+                    selectedLabelColor = MeishiReaderColors.NavyPrimary
                 ),
                 modifier = Modifier.weight(1f)
             )
@@ -1689,7 +1686,7 @@ fun MyQrCardScreen(
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = CardSnapColors.TealDark,
+                            tint = MeishiReaderColors.TealDark,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1701,8 +1698,8 @@ fun MyQrCardScreen(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = CardSnapColors.TealContainer,
-                    selectedLabelColor = CardSnapColors.NavyPrimary
+                    selectedContainerColor = MeishiReaderColors.TealContainer,
+                    selectedLabelColor = MeishiReaderColors.NavyPrimary
                 ),
                 modifier = Modifier.weight(1f)
             )
@@ -1724,7 +1721,7 @@ fun MyQrCardScreen(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = Color.White,
-                    border = navyTealBorder(CardSnapColors.NavyPrimary.copy(alpha = 0.25f))
+                    border = navyTealBorder(MeishiReaderColors.NavyPrimary.copy(alpha = 0.25f))
                 ) {
                     qrBitmap?.let { bmp ->
                         Image(
@@ -1741,7 +1738,7 @@ fun MyQrCardScreen(
                     text = fullName.ifBlank { uiText(lang, "Your Name", "お名前") },
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CardSnapColors.NavyPrimary
+                    color = MeishiReaderColors.NavyPrimary
                 )
                 val subtitle = if (useBusinessFields) {
                     listOf(jobTitle, department, company)
@@ -1751,7 +1748,7 @@ fun MyQrCardScreen(
                     company.trim()
                 }
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, fontSize = 13.sp, color = CardSnapColors.TextSecondary)
+                    Text(subtitle, fontSize = 13.sp, color = MeishiReaderColors.TextSecondary)
                 }
 
                 OutlinedButton(
@@ -1762,12 +1759,12 @@ fun MyQrCardScreen(
                         }
                         activity.startActivity(Intent.createChooser(sendIntent, "Share vCard"))
                     },
-                    border = navyTealBorder(CardSnapColors.TealPrimary),
+                    border = navyTealBorder(MeishiReaderColors.TealPrimary),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.Share, contentDescription = null, tint = CardSnapColors.TealPrimary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Share, contentDescription = null, tint = MeishiReaderColors.TealPrimary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(uiText(lang, "Share vCard", "vCardを共有"), color = CardSnapColors.TealDark, fontWeight = FontWeight.SemiBold)
+                    Text(uiText(lang, "Share vCard", "vCardを共有"), color = MeishiReaderColors.TealDark, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1790,7 +1787,7 @@ fun MyQrCardScreen(
                     },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CardSnapColors.NavyPrimary
+                    color = MeishiReaderColors.NavyPrimary
                 )
                 OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text(uiText(lang, "Full Name", "氏名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = company, onValueChange = { company = it }, label = { Text(uiText(lang, "Company", "会社名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
@@ -1873,7 +1870,7 @@ fun EditCardDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = CardSnapColors.CardSurface,
+        containerColor = MeishiReaderColors.CardSurface,
         shape = CardShape,
         title = {
             Column {
@@ -1881,12 +1878,12 @@ fun EditCardDialog(
                     text = uiText(lang, "Review & Edit Card", "名刺データの確認・編集"),
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = CardSnapColors.NavyPrimary
+                    color = MeishiReaderColors.NavyPrimary
                 )
                 Text(
                     text = uiText(lang, "Verify fields before syncing to destination", "同期する前に項目を確認してください"),
                     fontSize = 12.sp,
-                    color = CardSnapColors.TealDark
+                    color = MeishiReaderColors.TealDark
                 )
             }
         },
@@ -1897,29 +1894,29 @@ fun EditCardDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("IDENTITY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CardSnapColors.TealDark)
+                Text("IDENTITY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
                 OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text(uiText(lang, "Full Name", "氏名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = phoneticName, onValueChange = { phoneticName = it }, label = { Text(uiText(lang, "Phonetic Name", "フリガナ")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
 
-                Text("ROLE & ORGANIZATION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CardSnapColors.TealDark)
+                Text("ROLE & ORGANIZATION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
                 OutlinedTextField(value = company, onValueChange = { company = it }, label = { Text(uiText(lang, "Company", "会社名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = department, onValueChange = { department = it }, label = { Text(uiText(lang, "Department", "部署")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = jobTitle, onValueChange = { jobTitle = it }, label = { Text(uiText(lang, "Job Title", "役職")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
 
-                Text("CONTACT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CardSnapColors.TealDark)
+                Text("CONTACT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
                 OutlinedTextField(value = email, onValueChange = { email = it.trim() }, label = { Text(uiText(lang, "Email", "メール")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = mobilePhone, onValueChange = { mobilePhone = it }, label = { Text(uiText(lang, "Mobile Phone", "携帯番号")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = workPhone, onValueChange = { workPhone = it }, label = { Text(uiText(lang, "Work Phone", "勤務先電話")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = fax, onValueChange = { fax = it }, label = { Text(uiText(lang, "Fax", "FAX")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = website, onValueChange = { website = it.trim() }, label = { Text(uiText(lang, "Website", "Webサイト")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
 
-                Text("ADDRESS & NOTES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CardSnapColors.TealDark)
+                Text("ADDRESS & NOTES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(uiText(lang, "Address", "住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = japaneseAddress, onValueChange = { japaneseAddress = it }, label = { Text(uiText(lang, "Japanese Address", "日本語住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(uiText(lang, "Notes", "メモ")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
 
-                if (com.example.cardsnap.BuildConfig.DEBUG && card.rawOcrLines.isNotEmpty()) {
-                    Text("RAW OCR LINES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CardSnapColors.TealDark)
+                if (BuildConfig.DEBUG && card.rawOcrLines.isNotEmpty()) {
+                    Text("RAW OCR LINES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
                     Card(
                         shape = RoundedCornerShape(8.dp),
                         colors = navyTealCardColors(),
@@ -1927,7 +1924,7 @@ fun EditCardDialog(
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             card.rawOcrLines.forEachIndexed { index, line ->
-                                Text("${index + 1}: $line", fontSize = 12.sp, color = CardSnapColors.NavyPrimary)
+                                Text("${index + 1}: $line", fontSize = 12.sp, color = MeishiReaderColors.NavyPrimary)
                             }
                         }
                     }
@@ -1936,7 +1933,7 @@ fun EditCardDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(uiText(lang, "Cancel", "キャンセル"), color = CardSnapColors.TextSecondary)
+                Text(uiText(lang, "Cancel", "キャンセル"), color = MeishiReaderColors.TextSecondary)
             }
         },
         confirmButton = {
@@ -2008,77 +2005,8 @@ fun SettingsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (!isPro) {
-            Card(
-                shape = CardShape,
-                colors = navyTealCardColors(),
-                border = navyTealBorder(CardSnapColors.TealPrimary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onRequestJoinPro(uiText(lang, "Meishi Reader Pro", "Meishi Reader Pro"))
-                    }
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = proPriceLabel(lang, "card_title"),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CardSnapColors.NavyPrimary
-                        )
-                        Surface(
-                            shape = PillShape,
-                            color = CardSnapColors.TealContainer
-                        ) {
-                            Text(
-                                text = uiText(lang, "Early Offer", "早期オファー"),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CardSnapColors.TealDark,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = uiText(
-                            lang,
-                            "Back-side scan & gallery, full Business QR, direct email sync, .vcf/.csv import, and OpenAI/Claude AI.",
-                            "裏面スキャン＆ギャラリー、全ビジネスQR項目、直接メール同期、.vcf/.csv読込、OpenAI/Claude対応。"
-                        ),
-                        fontSize = 12.sp,
-                        color = CardSnapColors.TextSecondary
-                    )
-
-                    Button(
-                        onClick = {
-                            onRequestJoinPro(uiText(lang, "Meishi Reader Pro", "Meishi Reader Pro"))
-                        },
-                        colors = tealButtonColors(),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = proPriceLabel(lang, "card_button"),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-
         Card(
             shape = CardShape,
             colors = navyTealCardColors(),
@@ -2086,281 +2014,105 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = uiText(lang, "Sync Destination", "同期先"),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CardSnapColors.NavyPrimary
-                        )
-                        Text(
-                            text = uiText(
-                                lang,
-                                "Phone contact is Default . Add to any email account contact with Pro",
-                                "端末の連絡先がデフォルト . Proで任意のメールアカウント連絡先に追加"
-                            ),
-                            fontSize = 12.sp,
-                            color = CardSnapColors.TextSecondary
-                        )
-                    }
-                    TextButton(onClick = onRefreshAccounts) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, tint = CardSnapColors.TealPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(uiText(lang, "Refresh", "更新"), color = CardSnapColors.TealDark, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                ExposedDropdownMenuBox(
-                    expanded = accountMenuExpanded,
-                    onExpandedChange = { accountMenuExpanded = !accountMenuExpanded },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = gmailInput,
-                        onValueChange = { typed ->
-                            if (!isPro && typed != phoneDefaultLabel) {
-                                onRequestJoinPro(uiText(lang, "Direct Email Integration", "直接メール連携"))
-                            } else {
-                                gmailInput = typed
-                            }
-                        },
-                        readOnly = !isPro,
-                        label = { Text(uiText(lang, "Select or Enter Account", "アカウントを選択または入力")) },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountMenuExpanded)
-                        },
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .menuAnchor(type = MenuAnchorType.PrimaryEditable, enabled = true)
-                            .fillMaxWidth()
-                    )
-
-                    ExposedDropdownMenu(
-                        expanded = accountMenuExpanded,
-                        onDismissRequest = { accountMenuExpanded = false },
-                        containerColor = CardSnapColors.CardSurface
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = phoneDefaultLabel,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = CardSnapColors.NavyPrimary
-                                )
-                            },
-                            onClick = {
-                                gmailInput = phoneDefaultLabel
-                                accountMenuExpanded = false
-                            }
-                        )
-                        availableAccounts.forEach { acc ->
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = acc,
-                                            fontSize = 14.sp,
-                                            color = CardSnapColors.NavyDark,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (!isPro) {
-                                            Icon(
-                                                imageVector = Icons.Default.Lock,
-                                                contentDescription = null,
-                                                tint = CardSnapColors.TealDark,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    }
-                                },
-                                onClick = {
-                                    accountMenuExpanded = false
-                                    if (!isPro) {
-                                        onRequestJoinPro(uiText(lang, "Direct Email Integration", "直接メール連携"))
-                                    } else {
-                                        gmailInput = acc
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = onImportContactsClick,
-                    border = navyTealBorder(CardSnapColors.NavyPrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = if (isPro) Icons.Default.FileOpen else Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = CardSnapColors.NavyPrimary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (isPro) {
-                            uiText(lang, "Import Contacts (.vcf, .csv)", "連絡先を読込（.vcf, .csv）")
-                        } else {
-                            uiText(lang, "Import Contacts (.vcf, .csv) • Pro", "連絡先を読込（.vcf, .csv）• Pro")
-                        },
-                        color = CardSnapColors.NavyPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-
-        Card(
-            shape = CardShape,
-            colors = navyTealCardColors(),
-            border = navyTealBorder(),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = uiText(lang, "Capture & AI Extraction", "スキャンとAI抽出"),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CardSnapColors.NavyPrimary
-                )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = uiText(lang, "Two-Sided Mode", "両面モード"),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = CardSnapColors.NavyDark
-                            )
-                            if (!isPro) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = CardSnapColors.TealDark,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            text = uiText(lang, "Meishi Reader Pro", "Meishi Reader Pro"),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MeishiReaderColors.NavyPrimary
+                        )
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = if (isPro) {
-                                uiText(lang, "Capture front and back sides before extraction", "抽出前に表面と裏面の両方をスキャンします")
+                                uiText(lang, "Pro Status Active • All Features Unlocked", "Pro版有効 • 全機能が解放されています")
                             } else {
-                                uiText(lang, "Back-side scanning is a Pro feature", "裏面スキャンはPro機能です")
+                                uiText(lang, "Free Tier • Upgrade to unlock Pro features", "フリー版 • アップグレードして全機能を解放")
                             },
                             fontSize = 12.sp,
-                            color = CardSnapColors.TextSecondary
+                            color = if (isPro) MeishiReaderColors.TealPrimary else MeishiReaderColors.TextSecondary
                         )
                     }
-                    Switch(
-                        checked = isPro && twoSidedMode,
-                        onCheckedChange = { checked ->
-                            if (!isPro) {
-                                onRequestJoinPro(uiText(lang, "Back-Side Scanning", "裏面スキャン"))
-                            } else {
-                                onToggleTwoSided(checked)
-                            }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = CardSnapColors.TealPrimary,
-                            uncheckedThumbColor = CardSnapColors.NavyPrimary,
-                            uncheckedTrackColor = CardSnapColors.NavyContainer
-                        )
-                    )
+
+                    if (!isPro) {
+                        Button(
+                            onClick = { onRequestJoinPro("Meishi Reader Pro") },
+                            colors = tealButtonColors(),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Upgrade",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
+            }
+        }
+
+        Card(
+            shape = CardShape,
+            colors = navyTealCardColors(),
+            border = navyTealBorder(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = uiText(lang, "AI Extraction Engine", "AI抽出エンジン"),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MeishiReaderColors.NavyPrimary
+                )
 
                 ExposedDropdownMenuBox(
                     expanded = providerMenuExpanded,
-                    onExpandedChange = { providerMenuExpanded = !providerMenuExpanded },
-                    modifier = Modifier.fillMaxWidth()
+                    onExpandedChange = {
+                        if (isPro) {
+                            providerMenuExpanded = !providerMenuExpanded
+                        } else {
+                            onRequestJoinPro("AI Engine Selection")
+                        }
+                    }
                 ) {
                     OutlinedTextField(
                         value = providerInput.displayName,
                         onValueChange = {},
                         readOnly = true,
-                        label = {
-                            Text(
-                                if (isPro) {
-                                    uiText(lang, "AI Provider", "AIプロバイダー")
-                                } else {
-                                    uiText(lang, "AI Provider (Gemini Default • OpenAI/Claude Pro)", "AIプロバイダー（Gemini標準 • 他はPro）")
-                                }
-                            )
-                        },
+                        label = { Text(uiText(lang, "AI Provider", "AIプロバイダ")) },
                         trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded)
+                            if (!isPro) {
+                                Icon(Icons.Default.Lock, contentDescription = null, tint = MeishiReaderColors.TealDark)
+                            } else {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded)
+                            }
                         },
-                        singleLine = true,
                         colors = fieldColors,
                         modifier = Modifier
-                            .menuAnchor(type = MenuAnchorType.PrimaryEditable, enabled = true)
                             .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable, true)
                     )
-
                     ExposedDropdownMenu(
                         expanded = providerMenuExpanded,
-                        onDismissRequest = { providerMenuExpanded = false },
-                        containerColor = CardSnapColors.CardSurface
+                        onDismissRequest = { providerMenuExpanded = false }
                     ) {
                         CardAiProvider.entries.forEach { provider ->
-                            val locked = !isPro && provider != CardAiProvider.GEMINI
                             DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = provider.displayName,
-                                            fontSize = 14.sp,
-                                            color = CardSnapColors.NavyDark,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (locked) {
-                                            Icon(
-                                                imageVector = Icons.Default.Lock,
-                                                contentDescription = null,
-                                                tint = CardSnapColors.TealDark,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    }
-                                },
+                                text = { Text(provider.displayName) },
                                 onClick = {
+                                    providerInput = provider
                                     providerMenuExpanded = false
-                                    if (locked) {
-                                        onRequestJoinPro("${provider.displayName} AI")
-                                    } else {
-                                        providerInput = provider
-                                    }
                                 }
                             )
                         }
@@ -2375,13 +2127,192 @@ fun SettingsScreen(
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Text(
+                    text = when (providerInput) {
+                        CardAiProvider.GEMINI -> uiText(lang, "Powered by Gemini 1.5 Flash. Free API key available in Google AI Studio.", "Gemini 1.5 Flashを使用します。Google AI Studioで無料キーを取得できます。")
+                        CardAiProvider.OPENAI -> uiText(lang, "Powered by OpenAI GPT-4o-mini vision model.", "OpenAI GPT-4o-mini ビジョンモデルを使用します。")
+                        CardAiProvider.CLAUDE -> uiText(lang, "Powered by Anthropic Claude 3.5 Sonnet vision model.", "Anthropic Claude 3.5 Sonnet ビジョンモデルを使用します。")
+                    },
+                    fontSize = 11.sp,
+                    color = MeishiReaderColors.TextSecondary
+                )
+            }
+        }
+
+        Card(
+            shape = CardShape,
+            colors = navyTealCardColors(),
+            border = navyTealBorder(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = uiText(lang, "Google Contacts Sync", "Google連絡先同期"),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MeishiReaderColors.NavyPrimary
+                )
+
+                ExposedDropdownMenuBox(
+                    expanded = accountMenuExpanded,
+                    onExpandedChange = {
+                        if (isPro) {
+                            accountMenuExpanded = !accountMenuExpanded
+                        } else {
+                            onRequestJoinPro("Google Contacts Sync")
+                        }
+                    }
+                ) {
+                    OutlinedTextField(
+                        value = gmailInput,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(uiText(lang, "Target Sync Account", "同期先アカウント")) },
+                        trailingIcon = {
+                            if (!isPro) {
+                                Icon(Icons.Default.Lock, contentDescription = null, tint = MeishiReaderColors.TealDark)
+                            } else {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountMenuExpanded)
+                            }
+                        },
+                        colors = fieldColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable, true)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = accountMenuExpanded,
+                        onDismissRequest = { accountMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(uiText(lang, "Phone Contacts (Default)", "端末の連絡先（デフォルト）")) },
+                            onClick = {
+                                gmailInput = phoneDefaultLabel
+                                accountMenuExpanded = false
+                            }
+                        )
+                        availableAccounts.forEach { acc ->
+                            DropdownMenuItem(
+                                text = { Text(acc) },
+                                onClick = {
+                                    gmailInput = acc
+                                    accountMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = uiText(lang, "Refresh Account List", "アカウント一覧を更新"),
+                        fontSize = 13.sp,
+                        color = MeishiReaderColors.TextPrimary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    IconButton(
+                        onClick = {
+                            if (isPro) {
+                                onRefreshAccounts()
+                            } else {
+                                onRequestJoinPro("Google Contacts Sync")
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = MeishiReaderColors.TealPrimary)
+                    }
+                }
+            }
+        }
+
+        Card(
+            shape = CardShape,
+            colors = navyTealCardColors(),
+            border = navyTealBorder(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = uiText(lang, "Advanced Features", "高度な機能"),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MeishiReaderColors.NavyPrimary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = uiText(lang, "Two-Sided Card Scanning", "名刺の両面スキャン"),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MeishiReaderColors.NavyPrimary
+                        )
+                        Text(
+                            text = uiText(lang, "Capture both front and back sides", "表面と裏面の両方を撮影して結合"),
+                            fontSize = 11.sp,
+                            color = MeishiReaderColors.TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = twoSidedMode,
+                        onCheckedChange = { onToggleTwoSided(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = MeishiReaderColors.TealPrimary
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = MeishiReaderColors.BorderOutline)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = uiText(lang, "Import Contacts (.vcf, .csv)", "連絡先ファイルの読込（.vcf, .csv）"),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MeishiReaderColors.NavyPrimary
+                        )
+                        Text(
+                            text = uiText(lang, "Bulk import from vCard or CSV files", "vCardまたはCSVファイルから一括インポート"),
+                            fontSize = 11.sp,
+                            color = MeishiReaderColors.TextSecondary
+                        )
+                    }
+                    IconButton(onClick = onImportContactsClick) {
+                        Icon(
+                            imageVector = if (isPro) Icons.Default.FileOpen else Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = if (isPro) MeishiReaderColors.TealPrimary else MeishiReaderColors.TealDark
+                        )
+                    }
+                }
             }
         }
 
         Button(
             onClick = {
-                val gmailToSave = if (isPro && gmailInput != phoneDefaultLabel) gmailInput.trim() else ""
-                onSaveSettings(providerInput, keyInput.trim(), gmailToSave)
+                val resolvedGmail = if (gmailInput == phoneDefaultLabel) "" else gmailInput
+                onSaveSettings(providerInput, keyInput, resolvedGmail)
             },
             colors = navyButtonColors(),
             shape = RoundedCornerShape(12.dp),
@@ -2391,11 +2322,7 @@ fun SettingsScreen(
         ) {
             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = uiText(lang, "Save Configuration", "設定を保存"),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Text(uiText(lang, "Save Settings", "設定を保存"), fontWeight = FontWeight.SemiBold)
         }
     }
 }

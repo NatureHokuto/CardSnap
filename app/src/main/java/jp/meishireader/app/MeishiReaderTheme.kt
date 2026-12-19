@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-object CardSnapColors {
+object MeishiReaderColors {
     val NavyPrimary = Color(0xFF0D2B4E)
     val NavyDark = Color(0xFF081C34)
     val NavyContainer = Color(0xFFE3ECF5)
@@ -34,69 +34,72 @@ object CardSnapColors {
     val TextSecondary = Color(0xFF4B637A)
 }
 
-private val CardSnapLightColorScheme = lightColorScheme(
-    primary = CardSnapColors.NavyPrimary,
+// Backward compatibility alias if needed
+typealias CardSnapColors = MeishiReaderColors
+
+private val MeishiReaderLightColorScheme = lightColorScheme(
+    primary = MeishiReaderColors.NavyPrimary,
     onPrimary = Color.White,
-    primaryContainer = CardSnapColors.NavyContainer,
-    onPrimaryContainer = CardSnapColors.OnNavyContainer,
-    secondary = CardSnapColors.TealPrimary,
+    primaryContainer = MeishiReaderColors.NavyContainer,
+    onPrimaryContainer = MeishiReaderColors.OnNavyContainer,
+    secondary = MeishiReaderColors.TealPrimary,
     onSecondary = Color.White,
-    secondaryContainer = CardSnapColors.TealContainer,
-    onSecondaryContainer = CardSnapColors.OnTealContainer,
-    background = CardSnapColors.ScreenBackground,
-    onBackground = CardSnapColors.TextPrimary,
-    surface = CardSnapColors.CardSurface,
-    onSurface = CardSnapColors.TextPrimary,
-    surfaceVariant = CardSnapColors.SubtleSurface,
-    onSurfaceVariant = CardSnapColors.TextSecondary,
-    outline = CardSnapColors.BorderOutline,
-    outlineVariant = CardSnapColors.BorderOutline
+    secondaryContainer = MeishiReaderColors.TealContainer,
+    onSecondaryContainer = MeishiReaderColors.OnTealContainer,
+    background = MeishiReaderColors.ScreenBackground,
+    onBackground = MeishiReaderColors.TextPrimary,
+    surface = MeishiReaderColors.CardSurface,
+    onSurface = MeishiReaderColors.TextPrimary,
+    surfaceVariant = MeishiReaderColors.SubtleSurface,
+    onSurfaceVariant = MeishiReaderColors.TextSecondary,
+    outline = MeishiReaderColors.BorderOutline,
+    outlineVariant = MeishiReaderColors.BorderOutline
 )
 
 @Composable
-fun CardSnapTheme(content: @Composable () -> Unit) {
+fun MeishiReaderTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = CardSnapLightColorScheme,
+        colorScheme = MeishiReaderLightColorScheme,
         content = content
     )
 }
 
 @Composable
 fun navyButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
-    containerColor = CardSnapColors.NavyPrimary,
+    containerColor = MeishiReaderColors.NavyPrimary,
     contentColor = Color.White,
-    disabledContainerColor = CardSnapColors.NavyContainer,
-    disabledContentColor = CardSnapColors.TextSecondary
+    disabledContainerColor = MeishiReaderColors.NavyContainer,
+    disabledContentColor = MeishiReaderColors.TextSecondary
 )
 
 @Composable
 fun tealButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
-    containerColor = CardSnapColors.TealPrimary,
+    containerColor = MeishiReaderColors.TealPrimary,
     contentColor = Color.White,
-    disabledContainerColor = CardSnapColors.TealContainer,
-    disabledContentColor = CardSnapColors.TextSecondary
+    disabledContainerColor = MeishiReaderColors.TealContainer,
+    disabledContentColor = MeishiReaderColors.TextSecondary
 )
 
 @Composable
-fun navyTealCardColors(containerColor: Color = CardSnapColors.CardSurface): CardColors =
+fun navyTealCardColors(containerColor: Color = MeishiReaderColors.CardSurface): CardColors =
     CardDefaults.cardColors(
         containerColor = containerColor,
-        contentColor = CardSnapColors.TextPrimary
+        contentColor = MeishiReaderColors.TextPrimary
     )
 
 @Composable
-fun navyTealBorder(color: Color = CardSnapColors.BorderOutline): BorderStroke =
+fun navyTealBorder(color: Color = MeishiReaderColors.BorderOutline): BorderStroke =
     BorderStroke(1.dp, color)
 
 @Composable
 fun navyTealFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = CardSnapColors.TealPrimary,
-    unfocusedBorderColor = CardSnapColors.BorderOutline,
-    focusedLabelColor = CardSnapColors.NavyPrimary,
-    unfocusedLabelColor = CardSnapColors.TextSecondary,
-    cursorColor = CardSnapColors.TealPrimary,
+    focusedBorderColor = MeishiReaderColors.TealPrimary,
+    unfocusedBorderColor = MeishiReaderColors.BorderOutline,
+    focusedLabelColor = MeishiReaderColors.NavyPrimary,
+    unfocusedLabelColor = MeishiReaderColors.TextSecondary,
+    cursorColor = MeishiReaderColors.TealPrimary,
     focusedContainerColor = Color.White,
-    unfocusedContainerColor = CardSnapColors.SubtleSurface
+    unfocusedContainerColor = MeishiReaderColors.SubtleSurface
 )
 
 val CardShape = RoundedCornerShape(16.dp)
