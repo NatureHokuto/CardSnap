@@ -24,7 +24,8 @@ data class ScannedCard(
     val backImagePath: String = "",
     val extractionMethod: String = "AI",
     val scannedAt: Long = System.currentTimeMillis(),
-    val rawOcrLines: List<String> = emptyList()
+    val rawOcrLines: List<String> = emptyList(),
+    val isFavorite: Boolean = false
 )
 
 data class UserProfile(

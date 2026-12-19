@@ -1865,6 +1865,7 @@ fun EditCardDialog(
     var address by remember(card.id) { mutableStateOf(card.address) }
     var japaneseAddress by remember(card.id) { mutableStateOf(card.japaneseAddress) }
     var notes by remember(card.id) { mutableStateOf(card.notes) }
+    var isFavorite by remember(card.id) { mutableStateOf(card.isFavorite) }
 
     val fieldColors = navyTealFieldColors()
 
@@ -1894,6 +1895,27 @@ fun EditCardDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = uiText(lang, "Mark as Favourite", "お気に入りに追加"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MeishiReaderColors.NavyPrimary
+                    )
+                    IconButton(onClick = { isFavorite = !isFavorite }) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = "Favourite",
+                            tint = if (isFavorite) Color(0xFFFFB300) else MeishiReaderColors.TextSecondary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MeishiReaderColors.BorderOutline)
                 Text("IDENTITY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
                 OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text(uiText(lang, "Full Name", "氏名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = phoneticName, onValueChange = { phoneticName = it }, label = { Text(uiText(lang, "Phonetic Name", "フリガナ")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
@@ -1953,7 +1975,8 @@ fun EditCardDialog(
                             website = website.trim(),
                             address = address.trim(),
                             japaneseAddress = japaneseAddress.trim(),
-                            notes = notes.trim()
+                            notes = notes.trim(),
+                            isFavorite = isFavorite
                         )
                     )
                 },
