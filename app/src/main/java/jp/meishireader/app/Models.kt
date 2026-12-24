@@ -24,8 +24,9 @@ data class ScannedCard(
     val backImagePath: String = "",
     val extractionMethod: String = "AI",
     val scannedAt: Long = System.currentTimeMillis(),
-    val rawOcrLines: List<String> = emptyList(),
-    val isFavorite: Boolean = false
+    @Transient val rawOcrLines: List<String> = emptyList(),
+    val isFavorite: Boolean = false,
+    val fieldConfidence: Map<String, Float?> = emptyMap()
 )
 
 data class UserProfile(
@@ -110,8 +111,8 @@ class LocalStorage(context: Context) {
     }
 
     var isProUnlocked: Boolean
-        get() = prefs.getBoolean("pro_unlocked", false)
-        set(value) = prefs.edit().putBoolean("pro_unlocked", value).apply()
+        get() = prefs.getBoolean("verified_pro_purchased", false)
+        set(value) = prefs.edit().putBoolean("verified_pro_purchased", value).apply()
 
     var twoSidedMode: Boolean
         get() = prefs.getBoolean("two_sided_mode", true)
@@ -138,4 +139,8 @@ class LocalStorage(context: Context) {
     var targetGmailAccount: String
         get() = prefs.getString("target_gmail", "") ?: ""
         set(value) = prefs.edit().putString("target_gmail", value.trim()).apply()
+
+    var debugForcePro: Boolean
+        get() = prefs.getBoolean("debug_force_pro", false)
+        set(value) = prefs.edit().putBoolean("debug_force_pro", value).apply()
 }

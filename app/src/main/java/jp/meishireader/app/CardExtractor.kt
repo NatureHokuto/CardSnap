@@ -33,6 +33,16 @@ object CardExtractor {
 
     private const val TAG = "MeishiReaderOcr"
 
+    @Volatile
+    var lastMlKitConfidences: List<Float?>? = null
+        private set
+
+    fun consumeLastMlKitConfidences(): List<Float?> {
+        val confs = lastMlKitConfidences ?: emptyList()
+        lastMlKitConfidences = null
+        return confs
+    }
+
     private val knownOrganizations = setOf(
         "mitsubishi", "mitsubishi corporation", "mitsubishi electric",
         "mitsubishi heavy industries", "mufg", "sony", "toyota", "honda", "nissan",
@@ -299,13 +309,21 @@ object CardExtractor {
     }
 
     private suspend fun copyUriToInternalFile(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
-        val file = File(context.cacheDir, "scan_${UUID.randomUUID()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(file).use { output ->
-                input.copyTo(output)
-            }
-        } ?: return@withContext ""
-        file.absolutePath
+        if (uri.scheme == "file" && uri.path != null && File(uri.path!!).exists()) {
+            return@withContext uri.path!!
+        }
+        val file = CardPathHelper.getPermanentCardFile(context.filesDir, UUID.randomUUID().toString())
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(file).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return@withContext ""
+            file.absolutePath
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to copy URI $uri to permanent file", e)
+            ""
+        }
     }
 
     private fun enhanceForOcr(bitmap: Bitmap): Bitmap {
@@ -323,27 +341,36 @@ object CardExtractor {
     }
 
     private fun extractSortedMlKitLines(text: Text, sourceTag: String): List<OcrTextLine> {
-        return text.textBlocks
-            .sortedWith(
-                compareBy<Text.TextBlock> { it.boundingBox?.top ?: Int.MAX_VALUE }
-                    .thenBy { it.boundingBox?.left ?: Int.MAX_VALUE }
+        val lines = text.textBlocks.flatMap { block -> block.lines }
+        if (lines.isEmpty()) return emptyList()
+
+        val lineBoxMap = mutableMapOf<OcrBox, Text.Line>()
+        val boxes = lines.map { line ->
+            val rect = line.boundingBox
+            val box = OcrBox(
+                left = rect?.left ?: 0,
+                top = rect?.top ?: 0,
+                right = rect?.right ?: 0,
+                bottom = rect?.bottom ?: 0,
+                text = line.text.trim()
             )
-            .flatMap { block ->
-                block.lines
-                    .sortedWith(
-                        compareBy<Text.Line> { it.boundingBox?.top ?: Int.MAX_VALUE }
-                            .thenBy { it.boundingBox?.left ?: Int.MAX_VALUE }
-                    )
-                    .map { line ->
-                        OcrTextLine(
-                            text = line.text.trim(),
-                            height = line.boundingBox?.height() ?: 0,
-                            source = sourceTag,
-                            boundingBox = line.boundingBox
-                        )
-                    }
-            }
-            .filter { it.text.isNotBlank() }
+            lineBoxMap[box] = line
+            box
+        }
+
+        val sortedBoxes = OcrLayoutSorter.sortBoxes(boxes)
+
+        return sortedBoxes.mapNotNull { box ->
+            val line = lineBoxMap[box] ?: return@mapNotNull null
+            val conf: Float? = runCatching { line.getConfidence() }.getOrNull()
+            OcrTextLine(
+                text = line.text.trim(),
+                height = line.boundingBox?.height() ?: 0,
+                source = sourceTag,
+                boundingBox = line.boundingBox,
+                confidence = conf
+            )
+        }.filter { it.text.isNotBlank() }
     }
 
     private fun normalizeForDedupe(text: String): String {
@@ -352,21 +379,21 @@ object CardExtractor {
             .replace(Regex("[^a-z0-9\\u4E00-\\u9FFF\\u3040-\\u309F\\u30A0-\\u30FF]"), "")
     }
 
-    private fun mergeOcrLines(primary: List<OcrTextLine>, secondary: List<OcrTextLine>): List<Pair<String, Int>> {
-        val merged = mutableListOf<Pair<String, Int>>()
+    fun mergeOcrLines(primary: List<OcrTextLine>, secondary: List<OcrTextLine>): List<OcrTextLine> {
+        val merged = mutableListOf<OcrTextLine>()
         val seen = mutableSetOf<String>()
 
         for (item in primary) {
             val key = normalizeForDedupe(item.text)
             if (key.isNotEmpty() && seen.add(key)) {
-                merged.add(item.text to item.height)
+                merged.add(item)
             }
         }
 
         for (item in secondary) {
             val key = normalizeForDedupe(item.text)
             if (key.isNotEmpty() && seen.add(key)) {
-                merged.add(item.text to item.height)
+                merged.add(item)
             }
         }
 
@@ -469,7 +496,7 @@ object CardExtractor {
         )
     }
 
-    private suspend fun extractWithGemini(
+    suspend fun extractWithGemini(
         frontBitmap: Bitmap,
         backBitmap: Bitmap?,
         apiKey: String
@@ -509,10 +536,11 @@ object CardExtractor {
             Preserve Japanese kanji/kana/romaji accurately. Put furigana or reading in "phoneticName", and Japanese postal/street addresses in "japaneseAddress".
         """.trimIndent()
 
-        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey.trim()}")
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL_NAME:generateContent")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("x-goog-api-key", apiKey.trim())
             doOutput = true
             connectTimeout = 30000
             readTimeout = 30000
@@ -535,8 +563,7 @@ object CardExtractor {
 
         val responseCode = conn.responseCode
         if (responseCode != HttpURLConnection.HTTP_OK) {
-            val err = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull() ?: "HTTP $responseCode"
-            Log.e(TAG, "Gemini API error: $err")
+            Log.e(TAG, "Gemini API error: HTTP $responseCode")
             return@withContext null
         }
 
@@ -583,7 +610,7 @@ object CardExtractor {
         )
     }
 
-    private suspend fun extractOfflineCombined(
+    suspend fun extractOfflineCombined(
         context: Context,
         frontBitmap: Bitmap?,
         backBitmap: Bitmap?,
@@ -608,7 +635,9 @@ object CardExtractor {
             val frontEnhLines = extractSortedMlKitLines(frontEnhResult, "MLKit-Enhanced")
 
             val frontMlLines = mergeOcrLines(frontRawLines, frontEnhLines)
-                .map { (text, height) -> OcrTextLine(text = text, height = height, source = "MLKit") }
+            if (BuildConfig.DEBUG) {
+                lastMlKitConfidences = frontMlLines.map { it.confidence }
+            }
 
             val backMlLines = if (backBitmap != null) {
                 val backEnhanced = enhanceForOcr(backBitmap)
@@ -619,7 +648,6 @@ object CardExtractor {
                 val backEnhLines = extractSortedMlKitLines(backEnhResult, "MLKit-Enhanced")
 
                 mergeOcrLines(backRawLines, backEnhLines)
-                    .map { (text, height) -> OcrTextLine(text = text, height = height, source = "MLKit") }
             } else {
                 emptyList()
             }
@@ -666,17 +694,24 @@ object CardExtractor {
     }
 
     private fun parseCombinedItems(
-        frontItems: List<Pair<String, Int>>,
-        backItems: List<Pair<String, Int>>,
+        frontItems: List<OcrTextLine>,
+        backItems: List<OcrTextLine>,
         frontPath: String,
         backPath: String,
         extractionMethod: String
     ): ScannedCard {
         val allItems = frontItems + backItems
-        val rawLines = allItems.map { it.first }
-        val lineHeights = allItems.toMap()
+        val rawLines = allItems.map { it.text }
+        val lineHeights = allItems.associate { it.text to it.height }
+        val lineConfidencesMap = allItems.associate { it.text to it.confidence }
+        val lineConfidencesList = allItems.map { it.confidence }
 
-        val parsed = MeishiReaderParserEngine.parseLines(rawLines, lineHeights)
+        val parsed = MeishiReaderParserEngine.parseLines(
+            rawLines = rawLines,
+            lineHeights = lineHeights,
+            lineConfidences = lineConfidencesMap,
+            lineConfidencesList = lineConfidencesList
+        )
 
         val notesBuilder = StringBuilder()
         if (parsed.notes.isNotBlank()) {
@@ -685,11 +720,12 @@ object CardExtractor {
         if (backItems.isNotEmpty()) {
             if (notesBuilder.isNotEmpty()) notesBuilder.append("\n")
             notesBuilder.appendLine("Back side:")
-            notesBuilder.append(backItems.joinToString(" | ") { it.first })
+            notesBuilder.append(backItems.joinToString(" | ") { it.text })
         }
 
         val result = ScannedCard(
             fullName = parsed.fullName,
+            phoneticName = parsed.phoneticName,
             jobTitle = parsed.jobTitle,
             department = parsed.department,
             company = parsed.company,
@@ -703,7 +739,8 @@ object CardExtractor {
             imagePath = frontPath,
             backImagePath = backPath,
             extractionMethod = extractionMethod,
-            rawOcrLines = rawLines
+            rawOcrLines = rawLines,
+            fieldConfidence = parsed.fieldConfidence
         )
         logSanitizedCard("OfflineParsed", result)
         return result

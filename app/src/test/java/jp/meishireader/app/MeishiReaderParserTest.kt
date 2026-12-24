@@ -325,4 +325,107 @@ class MeishiReaderParserTest {
         assertEquals("hanako.yamada@example.org", parsed.email)
         assertEquals("https://example.org/en/", parsed.website)
     }
+
+    @Test
+    fun testLowConfidenceNameFieldConfidence() {
+        val lines = listOf("Acme Corp.", "Low Conf Name")
+        val confidences = listOf(0.95f, 0.42f)
+
+        val parsed = MeishiReaderParserEngine.parseLines(
+            rawLines = lines,
+            lineConfidencesList = confidences
+        )
+
+        assertEquals("Low Conf Name", parsed.fullName)
+        assertEquals(0.42f, parsed.fieldConfidence["fullName"])
+    }
+
+    @Test
+    fun testFieldFromTwoLinesTakesLowestConfidence() {
+        val lines = listOf("123 Main Street", "Suite 400, Tokyo 100-0001 Japan")
+        val confidences = listOf(0.85f, 0.55f)
+
+        val parsed = MeishiReaderParserEngine.parseLines(
+            rawLines = lines,
+            lineConfidencesList = confidences
+        )
+
+        assertTrue(parsed.address.contains("123 Main Street"))
+        assertEquals(0.55f, parsed.fieldConfidence["address"])
+    }
+
+    @Test
+    fun testUnknownConfidenceStaysNull() {
+        val lines = listOf("Acme Corp.", "Jane Cooper")
+        val parsed = MeishiReaderParserEngine.parseLines(lines)
+
+        assertEquals("Jane Cooper", parsed.fullName)
+        assertEquals(null, parsed.fieldConfidence["fullName"])
+    }
+
+    @Test
+    fun testBlankLinesBeforeNamePreservesConfidenceAlignment() {
+        val rawLines = listOf("", "   ", "Acme Corp.", "", "Jane Cooper")
+        val confidences = listOf(null, null, 0.98f, null, 0.45f)
+
+        val parsed = MeishiReaderParserEngine.parseLines(
+            rawLines = rawLines,
+            lineConfidencesList = confidences
+        )
+
+        assertEquals("Jane Cooper", parsed.fullName)
+        assertEquals(0.45f, parsed.fieldConfidence["fullName"])
+        assertEquals("Acme Corp.", parsed.company)
+        assertEquals(0.98f, parsed.fieldConfidence["company"])
+    }
+
+    @Test
+    fun testTwoIdenticalLinesWithDifferentConfidences() {
+        val rawLines = listOf("Acme Corp.", "Acme Corp.")
+        val confidences = listOf(0.90f, 0.30f)
+
+        val parsed = MeishiReaderParserEngine.parseLines(
+            rawLines = rawLines,
+            lineConfidencesList = confidences
+        )
+
+        assertEquals("Acme Corp.", parsed.company)
+        assertEquals(0.90f, parsed.fieldConfidence["company"])
+    }
+
+    @Test
+    fun testCompanyAndDepartmentDifferentConfidences() {
+        val rawLines = listOf("株式会社テクノロジー", "営業部", "山田 太郎")
+        val confidences = listOf(0.95f, 0.52f, 0.88f)
+
+        val parsed = MeishiReaderParserEngine.parseLines(
+            rawLines = rawLines,
+            lineConfidencesList = confidences
+        )
+
+        assertEquals("株式会社テクノロジー", parsed.company)
+        assertEquals(0.95f, parsed.fieldConfidence["company"])
+        assertEquals("営業部", parsed.department)
+        assertEquals(0.52f, parsed.fieldConfidence["department"])
+        assertEquals("山田 太郎", parsed.fullName)
+        assertEquals(0.88f, parsed.fieldConfidence["fullName"])
+    }
+
+    @Test
+    fun testOldSavedCardJsonWithoutFieldConfidenceLoadsDefaultEmptyMap() {
+        val oldJson = """
+            {
+              "id": "old-card-123",
+              "fullName": "Legacy Contact",
+              "company": "Legacy Corp"
+            }
+        """.trimIndent()
+        val gson = com.google.gson.Gson()
+        val card = gson.fromJson(oldJson, ScannedCard::class.java)
+
+        assertEquals("old-card-123", card.id)
+        assertEquals("Legacy Contact", card.fullName)
+        assertEquals("Legacy Corp", card.company)
+        assertTrue(card.fieldConfidence.isEmpty())
+    }
 }

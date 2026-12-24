@@ -8,12 +8,22 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarDefaults
+import kotlinx.coroutines.Dispatchers
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
@@ -40,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -188,7 +199,14 @@ fun MeishiReaderApp(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var isPro: Boolean by remember { mutableStateOf(storage.isProUnlocked) }
+    var isRealProUnlocked by remember { mutableStateOf(storage.isProUnlocked) }
+    var debugForceProState by remember { mutableStateOf(storage.debugForcePro) }
+
+    val isPro = isProActive(
+        hasRealProPurchase = isRealProUnlocked,
+        debugForcePro = debugForceProState,
+        isDebugBuild = BuildConfig.DEBUG
+    )
     var showProDialog by remember { mutableStateOf(false) }
     var proFeatureContext by remember { mutableStateOf("") }
 
@@ -217,13 +235,27 @@ fun MeishiReaderApp(
     var syncingCardId by remember { mutableStateOf<String?>(null) }
     var editingCard by remember { mutableStateOf<ScannedCard?>(null) }
 
+    var batchSelectedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var showBatchPreview by remember { mutableStateOf(false) }
+    var batchProcessedResults by remember { mutableStateOf<List<ScannedCard>>(emptyList()) }
+    var showBatchReviewScreen by remember { mutableStateOf(false) }
+
+    val batchGalleryPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            batchSelectedUris = uris
+            showBatchPreview = true
+        }
+    }
+
     fun promptJoinPro(featureName: String) {
         proFeatureContext = featureName
         showProDialog = true
     }
 
     fun unlockPro() {
-        isPro = true
+        isRealProUnlocked = true
         storage.isProUnlocked = true
         showProDialog = false
         scope.launch {
@@ -263,6 +295,67 @@ fun MeishiReaderApp(
     fun updateCards(newList: List<ScannedCard>) {
         stagedCards = newList
         storage.saveStagedCards(newList)
+    }
+
+    fun startBatchProcessing(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        android.util.Log.d("MeishiReaderBatch", "BATCH_SELECTED_COUNT: Selected ${uris.size} images from gallery")
+        scope.launch {
+            isProcessingScan = true
+            showBatchPreview = false
+            val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
+            val activeKey = keyForProvider(provider)
+            val processedList = mutableListOf<ScannedCard>()
+            var successCount = 0
+            var failCount = 0
+
+            for ((idx, uri) in uris.withIndex()) {
+                val imgNum = idx + 1
+                android.util.Log.d("MeishiReaderBatch", "BATCH_PROCESSING_START: Processing image $imgNum of ${uris.size} (URI: $uri)")
+                processingProgress = "${uris.size} images selected | $imgNum of ${uris.size} processed | $successCount successful | $failCount failed"
+                try {
+                    val localFile = File(appContext.cacheDir, "batch_card_${System.currentTimeMillis()}_$idx.jpg")
+                    val inputStream = appContext.contentResolver.openInputStream(uri)
+                    if (inputStream == null) throw IllegalStateException("Could not open input stream")
+                    inputStream.use { input ->
+                        localFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    android.util.Log.d("MeishiReaderBatch", "BATCH_CACHED_COUNT: Image $imgNum cached to ${localFile.absolutePath}")
+
+                    val localUri = Uri.fromFile(localFile)
+                    val res = extractCardWithProvider(
+                        context = appContext,
+                        provider = provider,
+                        frontUri = localUri,
+                        backUri = null,
+                        apiKey = activeKey
+                    )
+                    val extractedCard = res.card.copy(imagePath = localFile.absolutePath)
+                    android.util.Log.d("MeishiReaderBatch", "BATCH_EXTRACTION_SUCCESS: Image $imgNum extracted method=${extractedCard.extractionMethod}, Name=${extractedCard.fullName}")
+                    processedList.add(extractedCard)
+                    successCount++
+                } catch (e: Exception) {
+                    failCount++
+                    android.util.Log.e("MeishiReaderBatch", "BATCH_EXTRACTION_FAILED: Image $imgNum failed: ${e.localizedMessage}", e)
+                    processedList.add(
+                        ScannedCard(
+                            extractionMethod = "Gallery Batch (Failed)",
+                            notes = "Failed to process image: ${e.localizedMessage}. Tap edit to retry.",
+                            imagePath = uri.toString()
+                        )
+                    )
+                }
+            }
+
+            isProcessingScan = false
+            processingProgress = ""
+            android.util.Log.d("MeishiReaderBatch", "BATCH_RECORDS_RETURNED: Processed ${processedList.size} records")
+            batchProcessedResults = processedList
+            android.util.Log.d("MeishiReaderBatch", "BATCH_SESSION_STORED: Stored ${processedList.size} records in batch session")
+            showBatchReviewScreen = true
+            android.util.Log.d("MeishiReaderBatch", "BATCH_NAVIGATE_REVIEW: Triggered navigate to Batch Review Screen (showBatchReviewScreen=true)")
+            snackbarHostState.showSnackbar("Batch processed ${successCount} of ${uris.size} images successfully (${failCount} failed).")
+        }
     }
 
     fun refreshAccounts() {
@@ -484,11 +577,12 @@ fun MeishiReaderApp(
         }
     }
 
+    val isOnlyDebugPro = !isRealProUnlocked && BuildConfig.DEBUG && debugForceProState
     val headerTitle = uiContext.getString(R.string.app_name)
-    val headerCaption = if (isPro) {
-        "${uiContext.getString(R.string.app_caption)} • PRO"
-    } else {
-        uiContext.getString(R.string.app_caption)
+    val headerCaption = when {
+        isOnlyDebugPro -> "${uiContext.getString(R.string.app_caption)} • DEBUG PRO"
+        isPro -> "${uiContext.getString(R.string.app_caption)} • PRO"
+        else -> uiContext.getString(R.string.app_caption)
     }
 
     Scaffold(
@@ -528,6 +622,31 @@ fun MeishiReaderApp(
                                 }
                             }
                             Spacer(Modifier.width(4.dp))
+                        } else if (isOnlyDebugPro) {
+                            Surface(
+                                shape = PillShape,
+                                color = MeishiReaderColors.TealContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.BugReport,
+                                        contentDescription = null,
+                                        tint = MeishiReaderColors.TealDark,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "DEBUG PRO",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MeishiReaderColors.TealDark
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(4.dp))
                         }
                         TextButton(onClick = onToggleLanguage) {
                             Icon(
@@ -549,18 +668,20 @@ fun MeishiReaderApp(
         },
         bottomBar = {
             NavigationBar(
-                containerColor = MeishiReaderColors.CardSurface,
-                tonalElevation = 0.dp
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = MeishiElevation.medium,
+                windowInsets = NavigationBarDefaults.windowInsets
             ) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
+                    alwaysShowLabel = true,
                     icon = {
                         BadgedBox(
                             badge = {
                                 if (stagedCards.isNotEmpty()) {
                                     Badge(
-                                        containerColor = MeishiReaderColors.TealPrimary,
+                                        containerColor = MaterialTheme.colorScheme.secondary,
                                         contentColor = Color.White
                                     ) {
                                         Text("${stagedCards.size}")
@@ -568,29 +689,44 @@ fun MeishiReaderApp(
                                 }
                             }
                         ) {
-                            Icon(Icons.Outlined.Style, contentDescription = null)
+                            Icon(Icons.Outlined.Style, contentDescription = uiText(activeLanguage, "Scan", "スキャン"))
                         }
                     },
-                    label = { Text(uiText(activeLanguage, "Scan", "スキャン")) },
+                    label = {
+                        Text(
+                            text = uiText(activeLanguage, "Scan", "スキャン"),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MeishiReaderColors.NavyPrimary,
-                        selectedTextColor = MeishiReaderColors.NavyPrimary,
-                        indicatorColor = MeishiReaderColors.TealContainer,
-                        unselectedIconColor = MeishiReaderColors.TextSecondary,
-                        unselectedTextColor = MeishiReaderColors.TextSecondary
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Outlined.QrCode2, contentDescription = null) },
-                    label = { Text(uiText(activeLanguage, "My QR", "マイQR")) },
+                    alwaysShowLabel = true,
+                    icon = { Icon(Icons.Outlined.QrCode2, contentDescription = uiText(activeLanguage, "My QR", "マイQR")) },
+                    label = {
+                        Text(
+                            text = uiText(activeLanguage, "My QR", "マイQR"),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MeishiReaderColors.NavyPrimary,
-                        selectedTextColor = MeishiReaderColors.NavyPrimary,
-                        indicatorColor = MeishiReaderColors.TealContainer,
-                        unselectedIconColor = MeishiReaderColors.TextSecondary,
-                        unselectedTextColor = MeishiReaderColors.TextSecondary
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
                 NavigationBarItem(
@@ -604,14 +740,22 @@ fun MeishiReaderApp(
                             refreshAccounts()
                         }
                     },
-                    icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                    label = { Text(uiText(activeLanguage, "Settings", "設定")) },
+                    alwaysShowLabel = true,
+                    icon = { Icon(Icons.Outlined.Settings, contentDescription = uiText(activeLanguage, "Settings", "設定")) },
+                    label = {
+                        Text(
+                            text = uiText(activeLanguage, "Settings", "設定"),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MeishiReaderColors.NavyPrimary,
-                        selectedTextColor = MeishiReaderColors.NavyPrimary,
-                        indicatorColor = MeishiReaderColors.TealContainer,
-                        unselectedIconColor = MeishiReaderColors.TextSecondary,
-                        unselectedTextColor = MeishiReaderColors.TextSecondary
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
@@ -636,6 +780,13 @@ fun MeishiReaderApp(
                     isSyncing = isSyncing,
                     syncingCardId = syncingCardId,
                     onManualAddClick = { editingCard = ScannedCard(extractionMethod = "Manual") },
+                    onBatchScanClick = {
+                        if (!isPro) {
+                            promptJoinPro("Batch Scan")
+                        } else {
+                            batchGalleryPickerLauncher.launch("image/*")
+                        }
+                    },
                     onScanFrontClick = {
                         launchScanner(
                             ScanIntentTarget.FRONT_SIDE,
@@ -695,12 +846,18 @@ fun MeishiReaderApp(
                 else -> SettingsScreen(
                     lang = activeLanguage,
                     isPro = isPro,
+                    debugForcePro = debugForceProState,
+                    onToggleDebugForcePro = { enabled ->
+                        storage.debugForcePro = enabled
+                        debugForceProState = enabled
+                    },
                     availableAccounts = availableAccounts,
                     currentGmail = if (isPro) targetGmail else "",
                     selectedProvider = if (isPro) selectedProvider else CardAiProvider.GEMINI,
                     currentProviderApiKey = keyForProvider(
                         if (isPro) selectedProvider else CardAiProvider.GEMINI
                     ),
+                    keyForProvider = { keyForProvider(it) },
                     twoSidedMode = isPro && twoSidedMode,
                     onRequestJoinPro = { feature -> promptJoinPro(feature) },
                     onImportContactsClick = {
@@ -757,6 +914,11 @@ fun MeishiReaderApp(
     }
 
     val proAuthManager = remember { ProAuthManager(activity) }
+    androidx.compose.runtime.DisposableEffect(proAuthManager) {
+        onDispose {
+            proAuthManager.endConnection()
+        }
+    }
 
     if (showProDialog) {
         JoinProDialog(
@@ -786,6 +948,45 @@ fun MeishiReaderApp(
             }
         )
     }
+
+    if (showBatchPreview) {
+        BatchPreviewDialog(
+            uris = batchSelectedUris,
+            onDismiss = { showBatchPreview = false },
+            onRemoveUri = { uriToRemove ->
+                batchSelectedUris = batchSelectedUris.filterNot { it == uriToRemove }
+            },
+            onStartProcessing = { startBatchProcessing(it) }
+        )
+    }
+
+    if (showBatchReviewScreen) {
+        BackHandler(enabled = true) {
+            batchProcessedResults = emptyList()
+            showBatchReviewScreen = false
+        }
+        BatchReviewScreen(
+            lang = activeLanguage,
+            processedCards = batchProcessedResults,
+            onDismiss = {
+                batchProcessedResults = emptyList()
+                showBatchReviewScreen = false
+            },
+            onRemoveCard = { cardIdToRemove ->
+                batchProcessedResults = batchProcessedResults.filterNot { it.id == cardIdToRemove }
+            },
+            onEditCard = { cardToEdit ->
+                editingCard = cardToEdit
+            },
+            onSaveSelected = { cardsToSave ->
+                updateCards(cardsToSave + stagedCards)
+                showBatchReviewScreen = false
+            },
+            onRetryCard = { cardToRetry ->
+                // TODO: Retry extraction for cardToRetry
+            }
+        )
+    }
 }
 
 @Composable
@@ -797,12 +998,10 @@ fun JoinProDialog(
     onDismiss: () -> Unit,
     onJoinPro: () -> Unit
 ) {
-    var step by remember { mutableStateOf("choices") } // "choices", "email", "verify"
-    var emailInput by remember { mutableStateOf("") }
-    var codeInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val priceText = proAuthManager.formattedPrice ?: activity.getString(R.string.billing_one_time_purchase)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -819,7 +1018,7 @@ fun JoinProDialog(
                     tint = MeishiReaderColors.TealPrimary
                 )
                 Text(
-                    text = uiText(lang, "Join Meishi Reader Pro", "Meishi Reader Proに参加"),
+                    text = activity.getString(R.string.pro_dialog_title),
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = MeishiReaderColors.NavyPrimary
@@ -827,136 +1026,115 @@ fun JoinProDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (featureName.isNotBlank() && step == "choices") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (featureName.isNotBlank()) {
                     Text(
-                        text = uiText(
-                            lang,
-                            "$featureName is a Pro feature. Choose an option to unlock:",
-                            "$featureName はPro機能です。以下の方法で解放:"
-                        ),
+                        text = activity.getString(R.string.pro_dialog_feature_is_pro, featureName),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MeishiReaderColors.NavyDark
                     )
                 }
 
-                when (step) {
-                    "choices" -> {
-                        Text(
-                            text = proPriceLabel(lang, "dialog_offer"),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MeishiReaderColors.TealDark
-                        )
-                        Text(
-                            text = uiText(
-                                lang,
-                                "• Back-side scan & gallery upload\n• Full Business QR fields\n• Direct email sync & .vcf/.csv import\n• OpenAI & Claude AI extractors",
-                                "• 裏面スキャン＆ギャラリー読込\n• ビジネスQRの全項目\n• 直接メール同期 & .vcf/.csv読込\n• OpenAI・Claude AI抽出に対応"
-                            ),
-                            fontSize = 12.sp,
-                            color = MeishiReaderColors.TextSecondary
-                        )
+                Text(
+                    text = activity.getString(R.string.pro_dialog_bullet_list),
+                    fontSize = 12.sp,
+                    color = MeishiReaderColors.TextSecondary
+                )
 
-                        Spacer(Modifier.height(4.dp))
+                HorizontalDivider(color = MeishiReaderColors.BorderOutline)
 
-                        Button(
-                            onClick = {
-                                proAuthManager.launchPurchaseFlow(activity)
-                            },
-                            colors = tealButtonColors(),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
-                        ) {
-                            Text(
-                                text = "Purchase Pro",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                        }
+                Text(
+                    text = activity.getString(R.string.pro_dialog_option_purchase, priceText),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MeishiReaderColors.NavyPrimary
+                )
 
-                        OutlinedButton(
-                            onClick = { step = "email" },
-                            border = navyTealBorder(MeishiReaderColors.NavyPrimary),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
-                        ) {
-                            Text(
-                                text = "Already Have a Code?",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = MeishiReaderColors.NavyPrimary
-                            )
-                        }
+                Button(
+                    onClick = {
+                        proAuthManager.launchPurchaseFlow(activity)
+                    },
+                    colors = tealButtonColors(),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Text(
+                        text = activity.getString(R.string.pro_dialog_upgrade_button),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
 
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    isLoading = true
-                                    val result = proAuthManager.restorePurchases()
-                                    isLoading = false
-                                    if (result.getOrDefault(false)) {
-                                        onJoinPro()
-                                    } else {
-                                        errorMessage = "No eligible previous purchase found."
-                                    }
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
-                        ) {
-                            Text(
-                                text = "Restore Purchases",
-                                fontSize = 12.sp,
-                                color = MeishiReaderColors.TealDark,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            isLoading = true
+                            errorMessage = ""
+                            val restoreResult = proAuthManager.restorePurchases()
+                            isLoading = false
+                            if (restoreResult == RestoreResult.RESTORED) {
+                                onJoinPro()
+                            } else {
+                                errorMessage = activity.getString(mapRestoreResultToMessageKey(restoreResult))
+                            }
                         }
-                    }
-                    "email" -> {
-                        Text(
-                            text = "Enter your email address",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MeishiReaderColors.NavyPrimary
-                        )
-                        OutlinedTextField(
-                            value = emailInput,
-                            onValueChange = { emailInput = it },
-                            placeholder = { Text("Enter your email address") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (errorMessage.isNotBlank()) {
-                            Text(
-                                text = errorMessage,
-                                fontSize = 12.sp,
-                                color = Color.Red
-                            )
+                    },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        text = activity.getString(R.string.pro_dialog_restore_button),
+                        fontSize = 12.sp,
+                        color = MeishiReaderColors.TealDark,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                HorizontalDivider(color = MeishiReaderColors.BorderOutline)
+
+                Text(
+                    text = activity.getString(R.string.pro_dialog_option_promo),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MeishiReaderColors.NavyPrimary
+                )
+                Text(
+                    text = activity.getString(R.string.pro_dialog_promo_desc),
+                    fontSize = 12.sp,
+                    color = MeishiReaderColors.TextSecondary
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/redeem"))
+                        try {
+                            activity.startActivity(intent)
+                        } catch (_: Exception) {
+                            Toast.makeText(
+                                activity,
+                                activity.getString(R.string.billing_could_not_open_play),
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
-                    }
-                    "verify" -> {
-                        Text(
-                            text = "Enter the verification code sent to your email",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MeishiReaderColors.NavyPrimary
-                        )
-                        OutlinedTextField(
-                            value = codeInput,
-                            onValueChange = { codeInput = it },
-                            placeholder = { Text("Enter the verification code sent to your email") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (errorMessage.isNotBlank()) {
-                            Text(
-                                text = errorMessage,
-                                fontSize = 12.sp,
-                                color = Color.Red
-                            )
-                        }
-                    }
+                    },
+                    border = navyTealBorder(MeishiReaderColors.NavyPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Text(
+                        text = activity.getString(R.string.pro_dialog_redeem_button),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MeishiReaderColors.NavyPrimary
+                    )
+                }
+
+                if (errorMessage.isNotBlank()) {
+                    Text(
+                        text = errorMessage,
+                        fontSize = 12.sp,
+                        color = Color.Red
+                    )
                 }
 
                 if (isLoading) {
@@ -967,72 +1145,13 @@ fun JoinProDialog(
                 }
             }
         },
+        confirmButton = {},
         dismissButton = {
-            TextButton(
-                onClick = {
-                    if (step != "choices") {
-                        step = "choices"
-                        errorMessage = ""
-                    } else {
-                        onDismiss()
-                    }
-                }
-            ) {
+            TextButton(onClick = onDismiss) {
                 Text(
-                    text = if (step != "choices") "Back" else uiText(lang, "Not Now", "あとで"),
+                    text = activity.getString(R.string.pro_dialog_close),
                     color = MeishiReaderColors.TextSecondary
                 )
-            }
-        },
-        confirmButton = {
-            when (step) {
-                "email" -> {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                isLoading = true
-                                errorMessage = ""
-                                val result = proAuthManager.requestVerificationCode(emailInput)
-                                isLoading = false
-                                if (result.isSuccess) {
-                                    step = "verify"
-                                } else {
-                                    errorMessage = result.exceptionOrNull()?.message ?: "This email is not eligible for code verification. Please purchase Pro."
-                                }
-                            }
-                        },
-                        colors = tealButtonColors(),
-                        shape = RoundedCornerShape(10.dp),
-                        enabled = emailInput.isNotBlank() && !isLoading
-                    ) {
-                        Text(text = "Send Code", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                "verify" -> {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                isLoading = true
-                                errorMessage = ""
-                                val result = proAuthManager.verifyCode(emailInput, codeInput)
-                                isLoading = false
-                                if (result.isSuccess) {
-                                    onJoinPro()
-                                } else {
-                                    errorMessage = result.exceptionOrNull()?.message ?: "Invalid or expired verification code. Please try again."
-                                }
-                            }
-                        },
-                        colors = tealButtonColors(),
-                        shape = RoundedCornerShape(10.dp),
-                        enabled = codeInput.isNotBlank() && !isLoading
-                    ) {
-                        Text(text = "Verify", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                else -> {
-                    // Handled inside choices view buttons
-                }
             }
         }
     )
@@ -1051,6 +1170,7 @@ fun QueueScreen(
     isSyncing: Boolean,
     syncingCardId: String?,
     onManualAddClick: () -> Unit,
+    onBatchScanClick: () -> Unit,
     onScanFrontClick: () -> Unit,
     onScanBackClick: () -> Unit,
     onClearSidesClick: () -> Unit,
@@ -1301,6 +1421,44 @@ fun QueueScreen(
                 }
 
                 OutlinedButton(
+                    onClick = onBatchScanClick,
+                    enabled = !isProcessingScan,
+                    border = navyTealBorder(MeishiReaderColors.TealPrimary),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        tint = MeishiReaderColors.TealPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = uiText(lang, "Batch Scan from Gallery", "ギャラリーから一括スキャン"),
+                        color = MeishiReaderColors.TealDark,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (!isPro) {
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            shape = PillShape,
+                            color = MeishiReaderColors.TealContainer
+                        ) {
+                            Text(
+                                text = "PRO",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MeishiReaderColors.TealDark,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
                     onClick = onManualAddClick,
                     enabled = !isProcessingScan && !isSyncing && syncingCardId == null,
                     border = navyTealBorder(MeishiReaderColors.NavyPrimary),
@@ -1510,31 +1668,6 @@ fun QueueScreen(
                                 )
                             }
 
-                            if (BuildConfig.DEBUG && card.rawOcrLines.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MeishiReaderColors.SubtleSurface,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(8.dp)) {
-                                        Text(
-                                            text = "Raw OCR Lines (Debug Only):",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MeishiReaderColors.NavyPrimary
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        card.rawOcrLines.forEachIndexed { idx, rawLine ->
-                                            Text(
-                                                text = "${idx + 1}. $rawLine",
-                                                fontSize = 11.sp,
-                                                color = MeishiReaderColors.TextSecondary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
 
@@ -1936,21 +2069,6 @@ fun EditCardDialog(
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(uiText(lang, "Address", "住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = japaneseAddress, onValueChange = { japaneseAddress = it }, label = { Text(uiText(lang, "Japanese Address", "日本語住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(uiText(lang, "Notes", "メモ")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-
-                if (BuildConfig.DEBUG && card.rawOcrLines.isNotEmpty()) {
-                    Text("RAW OCR LINES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
-                    Card(
-                        shape = RoundedCornerShape(8.dp),
-                        colors = navyTealCardColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            card.rawOcrLines.forEachIndexed { index, line ->
-                                Text("${index + 1}: $line", fontSize = 12.sp, color = MeishiReaderColors.NavyPrimary)
-                            }
-                        }
-                    }
-                }
             }
         },
         dismissButton = {
@@ -1994,10 +2112,13 @@ fun EditCardDialog(
 fun SettingsScreen(
     lang: String,
     isPro: Boolean,
+    debugForcePro: Boolean = false,
+    onToggleDebugForcePro: (Boolean) -> Unit = {},
     availableAccounts: List<String>,
     currentGmail: String,
     selectedProvider: CardAiProvider,
     currentProviderApiKey: String,
+    keyForProvider: (CardAiProvider) -> String = { currentProviderApiKey },
     twoSidedMode: Boolean,
     onRequestJoinPro: (String) -> Unit,
     onImportContactsClick: () -> Unit,
@@ -2012,10 +2133,36 @@ fun SettingsScreen(
     var providerInput by remember(selectedProvider, isPro) {
         mutableStateOf(if (isPro) selectedProvider else CardAiProvider.GEMINI)
     }
-    var keyInput by remember(selectedProvider, currentProviderApiKey) { mutableStateOf(currentProviderApiKey) }
+    var keyInput by remember(providerInput, currentProviderApiKey) {
+        mutableStateOf(keyForProvider(providerInput))
+    }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
+    var showSavedNote by remember { mutableStateOf(false) }
     val fieldColors = navyTealFieldColors()
+
+    fun triggerSave(p: CardAiProvider, k: String, g: String) {
+        val resolvedGmail = if (g == phoneDefaultLabel) "" else g
+        onSaveSettings(p, k, resolvedGmail)
+        showSavedNote = true
+    }
+
+    LaunchedEffect(showSavedNote) {
+        if (showSavedNote) {
+            kotlinx.coroutines.delay(2000L)
+            showSavedNote = false
+        }
+    }
+
+    var isInitialKeyRender by remember { mutableStateOf(true) }
+    LaunchedEffect(keyInput) {
+        if (isInitialKeyRender) {
+            isInitialKeyRender = false
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(600L)
+        triggerSave(providerInput, keyInput, gmailInput)
+    }
 
     val keyLabel = when (providerInput) {
         CardAiProvider.GEMINI -> uiText(lang, "Gemini API Key", "Gemini APIキー")
@@ -2030,6 +2177,20 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (showSavedNote) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Text(
+                    text = uiText(lang, "Saved", "保存しました"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MeishiReaderColors.TealPrimary
+                )
+            }
+        }
+
         Card(
             shape = CardShape,
             colors = navyTealCardColors(),
@@ -2136,6 +2297,10 @@ fun SettingsScreen(
                                 onClick = {
                                     providerInput = provider
                                     providerMenuExpanded = false
+                                    val newKey = keyForProvider(provider)
+                                    keyInput = newKey
+                                    isInitialKeyRender = true
+                                    triggerSave(provider, newKey, gmailInput)
                                 }
                             )
                         }
@@ -2153,9 +2318,9 @@ fun SettingsScreen(
 
                 Text(
                     text = when (providerInput) {
-                        CardAiProvider.GEMINI -> uiText(lang, "Powered by Gemini 1.5 Flash. Free API key available in Google AI Studio.", "Gemini 1.5 Flashを使用します。Google AI Studioで無料キーを取得できます。")
-                        CardAiProvider.OPENAI -> uiText(lang, "Powered by OpenAI GPT-4o-mini vision model.", "OpenAI GPT-4o-mini ビジョンモデルを使用します。")
-                        CardAiProvider.CLAUDE -> uiText(lang, "Powered by Anthropic Claude 3.5 Sonnet vision model.", "Anthropic Claude 3.5 Sonnet ビジョンモデルを使用します。")
+                        CardAiProvider.GEMINI -> uiText(lang, "Powered by Gemini ($GEMINI_MODEL_NAME). Free API key available in Google AI Studio.", "Gemini ($GEMINI_MODEL_NAME) を使用します。Google AI Studioで無料キーを取得できます。")
+                        CardAiProvider.OPENAI -> uiText(lang, "Powered by OpenAI ($OPENAI_MODEL_NAME) vision model.", "OpenAI ($OPENAI_MODEL_NAME) ビジョンモデルを使用します。")
+                        CardAiProvider.CLAUDE -> uiText(lang, "Powered by Anthropic ($CLAUDE_MODEL_NAME) vision model.", "Anthropic ($CLAUDE_MODEL_NAME) ビジョンモデルを使用します。")
                     },
                     fontSize = 11.sp,
                     color = MeishiReaderColors.TextSecondary
@@ -2216,6 +2381,7 @@ fun SettingsScreen(
                             onClick = {
                                 gmailInput = phoneDefaultLabel
                                 accountMenuExpanded = false
+                                triggerSave(providerInput, keyInput, phoneDefaultLabel)
                             }
                         )
                         availableAccounts.forEach { acc ->
@@ -2224,6 +2390,7 @@ fun SettingsScreen(
                                 onClick = {
                                     gmailInput = acc
                                     accountMenuExpanded = false
+                                    triggerSave(providerInput, keyInput, acc)
                                 }
                             )
                         }
@@ -2332,20 +2499,576 @@ fun SettingsScreen(
             }
         }
 
-        Button(
-            onClick = {
-                val resolvedGmail = if (gmailInput == phoneDefaultLabel) "" else gmailInput
-                onSaveSettings(providerInput, keyInput, resolvedGmail)
-            },
-            colors = navyButtonColors(),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(uiText(lang, "Save Settings", "設定を保存"), fontWeight = FontWeight.SemiBold)
+        if (BuildConfig.DEBUG) {
+            Card(
+                shape = CardShape,
+                colors = navyTealCardColors(),
+                border = navyTealBorder(MeishiReaderColors.TealPrimary),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = uiText(lang, "Developer: force Pro", "開発者: Proを強制"),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MeishiReaderColors.NavyPrimary
+                            )
+                            Text(
+                                text = uiText(
+                                    lang,
+                                    "Debug override only. Real Pro status remains untouched.",
+                                    "デバッグ用の強制有効化。実際の購入状態は変更されません。"
+                                ),
+                                fontSize = 11.sp,
+                                color = MeishiReaderColors.TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = debugForcePro,
+                            onCheckedChange = { onToggleDebugForcePro(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = MeishiReaderColors.TealPrimary
+                            )
+                        )
+                    }
+
+                    var showBenchmarkDialog by remember { mutableStateOf(false) }
+                    OutlinedButton(
+                        onClick = { showBenchmarkDialog = true },
+                        border = navyTealBorder(MeishiReaderColors.NavyPrimary),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Run OCR Engine Benchmark", fontSize = 12.sp, color = MeishiReaderColors.NavyPrimary)
+                    }
+
+                    if (showBenchmarkDialog) {
+                        OcrBenchmarkDialog(
+                            lang = lang,
+                            onDismiss = { showBenchmarkDialog = false },
+                            storage = LocalStorage(LocalContext.current)
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+fun BatchPreviewDialog(
+    uris: List<Uri>,
+    onDismiss: () -> Unit,
+    onRemoveUri: (Uri) -> Unit,
+    onStartProcessing: (List<Uri>) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MeishiReaderColors.CardSurface,
+        shape = CardShape,
+        title = {
+            Column {
+                Text("Batch Scan Preview", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("${uris.size} images selected (Support 50+ cards)", fontSize = 12.sp, color = MeishiReaderColors.TealDark)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(350.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(uris, key = { it.toString() }) { uri ->
+                        Box(
+                            modifier = Modifier
+                                .size(90.dp)
+                                .background(MeishiReaderColors.SubtleSurface, RoundedCornerShape(8.dp))
+                                .border(1.dp, MeishiReaderColors.BorderOutline, RoundedCornerShape(8.dp))
+                        ) {
+                            val context = LocalContext.current
+                            val bitmap = remember(uri) {
+                                runCatching {
+                                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                                }.getOrNull()
+                            }
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            IconButton(
+                                onClick = { onRemoveUri(uri) },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(24.dp)
+                                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            ) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onStartProcessing(uris) },
+                colors = tealButtonColors(),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Start Processing (${uris.size})")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun BatchReviewScreen(
+    lang: String,
+    processedCards: List<ScannedCard>,
+    onDismiss: () -> Unit,
+    onSaveSelected: (List<ScannedCard>) -> Unit,
+    onRetryCard: (ScannedCard) -> Unit,
+    onEditCard: (ScannedCard) -> Unit,
+    onRemoveCard: (String) -> Unit
+) {
+    var selectedIds by remember(processedCards) { mutableStateOf(processedCards.map { it.id }.toSet()) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+
+    val approvedCount = processedCards.count { it.id in selectedIds }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text(uiText(lang, "Discard Unsaved Batch?", "保存されていないバッチを破棄しますか？")) },
+            text = { Text(uiText(lang, "You have unsaved scanned cards. Are you sure you want to discard this batch?", "保存されていないスキャン名刺があります。このバッチを破棄してもよろしいですか？")) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onDismiss()
+                    },
+                    colors = tealButtonColors()
+                ) {
+                    Text("Discard")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        containerColor = MeishiReaderColors.ScreenBackground,
+        topBar = {
+            MeishiTopHeader(
+                title = uiText(lang, "Batch Scan Review", "一括スキャンレビュー"),
+                caption = "${processedCards.size} cards processed | ${selectedIds.size} selected",
+                trailingContent = {
+                    TextButton(onClick = { showDiscardConfirm = true }) {
+                        Text(uiText(lang, "Exit", "終了"), color = Color.Red, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Surface(
+                color = MeishiReaderColors.CardSurface,
+                tonalElevation = 4.dp
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Button(
+                        onClick = {
+                            val approved = processedCards.filter { it.id in selectedIds }
+                            onSaveSelected(approved)
+                        },
+                        enabled = selectedIds.isNotEmpty(),
+                        colors = tealButtonColors(),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text(
+                            text = uiText(lang, "Save Selected Contacts ($approvedCount)", "選択した連絡先を保存 ($approvedCount)"),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(processedCards, key = { it.id }) { card ->
+                val isSelected = card.id in selectedIds
+                val isFailed = (card.fullName.isBlank() && card.email.isBlank() && card.company.isBlank()) || card.extractionMethod.contains("Gallery Batch (Failed)", true)
+
+                Card(
+                    shape = CardShape,
+                    colors = navyTealCardColors(),
+                    border = navyTealBorder(if (isFailed) Color.Red else MeishiReaderColors.BorderOutline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (card.imagePath.isNotBlank()) {
+                                    val context = LocalContext.current
+                                    val bitmap = remember(card.imagePath) {
+                                        runCatching {
+                                            val file = File(card.imagePath)
+                                            if (file.exists()) BitmapFactory.decodeFile(card.imagePath)
+                                            else context.contentResolver.openInputStream(Uri.parse(card.imagePath))?.use { BitmapFactory.decodeStream(it) }
+                                        }.getOrNull()
+                                    }
+                                    if (bitmap != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier.size(42.dp)
+                                        ) {
+                                            Image(
+                                                bitmap = bitmap.asImageBitmap(),
+                                                contentDescription = null,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = card.fullName.ifBlank { uiText(lang, "Unnamed Contact", "名称未設定") },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = if (isFailed) Color.Red else MeishiReaderColors.NavyPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val subtitle = listOf(card.company, card.jobTitle).filter { it.isNotBlank() }.joinToString(" • ")
+                                    if (subtitle.isNotBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            fontSize = 13.sp,
+                                            color = MeishiReaderColors.TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            Switch(
+                                checked = isSelected,
+                                onCheckedChange = { checked ->
+                                    selectedIds = if (checked) selectedIds + card.id else selectedIds - card.id
+                                }
+                            )
+                        }
+
+                        if (card.email.isNotBlank()) {
+                            Text("Email: ${card.email}", fontSize = 12.sp, color = MeishiReaderColors.TealDark)
+                        }
+                        val phone = card.mobilePhone.ifBlank { card.workPhone }
+                        if (phone.isNotBlank()) {
+                            Text("Phone: $phone", fontSize = 12.sp, color = MeishiReaderColors.TextPrimary)
+                        }
+                        if (card.address.isNotBlank()) {
+                            Text("Address: ${card.address}", fontSize = 12.sp, color = MeishiReaderColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (isFailed) {
+                            Text("Extraction Status: Failed", fontSize = 11.sp, color = Color.Red, fontWeight = FontWeight.Bold)
+                        }
+
+                        HorizontalDivider(color = MeishiReaderColors.BorderOutline.copy(alpha = 0.5f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isFailed) {
+                                TextButton(onClick = { onRetryCard(card) }) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = MeishiReaderColors.TealPrimary, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Retry", fontSize = 12.sp, color = MeishiReaderColors.TealPrimary)
+                                }
+                            } else {
+                                TextButton(onClick = { onEditCard(card) }) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, tint = MeishiReaderColors.NavyPrimary, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(uiText(lang, "Edit Contact", "連絡先を編集"), fontSize = 12.sp, color = MeishiReaderColors.NavyPrimary)
+                                }
+                            }
+
+                            IconButton(onClick = { onRemoveCard(card.id) }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove", tint = MeishiReaderColors.TextSecondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+data class BenchmarkEntry(
+    val timingMs: Long = 0L,
+    val card: ScannedCard? = null,
+    val error: String = ""
+)
+
+@Composable
+fun OcrBenchmarkDialog(
+    lang: String,
+    onDismiss: () -> Unit,
+    storage: LocalStorage
+) {
+    if (!BuildConfig.DEBUG) return
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var isRunning by remember { mutableStateOf(false) }
+    var offlineResult by remember { mutableStateOf<BenchmarkEntry?>(null) }
+    var mlKitStats by remember { mutableStateOf<String?>(null) }
+    var geminiResult by remember { mutableStateOf<BenchmarkEntry?>(null) }
+    var openAiResult by remember { mutableStateOf<BenchmarkEntry?>(null) }
+    var claudeResult by remember { mutableStateOf<BenchmarkEntry?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            selectedUri = uri
+            isRunning = true
+            offlineResult = null
+            mlKitStats = null
+            geminiResult = null
+            openAiResult = null
+            claudeResult = null
+
+            scope.launch(Dispatchers.IO) {
+                val tempFile = File(context.cacheDir, "benchmark_temp_${System.currentTimeMillis()}.jpg")
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        tempFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+
+                    val bitmap = BitmapFactory.decodeFile(tempFile.absolutePath)
+
+                    if (bitmap != null) {
+                        // 1. ML Kit Offline isolated
+                        val t0 = System.currentTimeMillis()
+                        val offCard = CardExtractor.extractOfflineCombined(
+                            context = context,
+                            frontBitmap = bitmap,
+                            backBitmap = null,
+                            frontPath = tempFile.absolutePath,
+                            backPath = ""
+                        )
+                        val t1 = System.currentTimeMillis()
+                        offlineResult = BenchmarkEntry(timingMs = t1 - t0, card = offCard)
+
+                        val mlConfs = CardExtractor.consumeLastMlKitConfidences()
+                        val totalCount = mlConfs.size
+                        val nullCount = mlConfs.count { it == null }
+                        val validConfs = mlConfs.filterNotNull().sorted()
+                        val minConf = validConfs.firstOrNull()
+                        val maxConf = validConfs.lastOrNull()
+                        val medianConf = if (validConfs.isNotEmpty()) validConfs[validConfs.size / 2] else null
+
+                        val minStr = if (minConf != null) String.format("%.2f", minConf) else "null"
+                        val medStr = if (medianConf != null) String.format("%.2f", medianConf) else "null"
+                        val maxStr = if (maxConf != null) String.format("%.2f", maxConf) else "null"
+
+                        mlKitStats = "Lines: $totalCount | Min: $minStr | Med: $medStr | Max: $maxStr | Nulls: $nullCount"
+
+                        // 2. Gemini AI isolated (no fallback)
+                        val t2 = System.currentTimeMillis()
+                        val gemRes = runCatching {
+                            CardExtractor.extractWithGemini(
+                                frontBitmap = bitmap,
+                                backBitmap = null,
+                                apiKey = storage.geminiApiKey
+                            )
+                        }
+                        val t3 = System.currentTimeMillis()
+                        geminiResult = if (gemRes.isSuccess && gemRes.getOrNull() != null) {
+                            BenchmarkEntry(timingMs = t3 - t2, card = gemRes.getOrNull())
+                        } else {
+                            val err = gemRes.exceptionOrNull()?.message ?: "Failed"
+                            BenchmarkEntry(timingMs = t3 - t2, error = err)
+                        }
+
+                        // 3. OpenAI isolated (no fallback)
+                        val t4 = System.currentTimeMillis()
+                        val openRes = runCatching {
+                            extractWithOpenAi(
+                                context = context,
+                                frontUri = Uri.fromFile(tempFile),
+                                backUri = null,
+                                apiKey = storage.openAiApiKey
+                            ).getOrThrow()
+                        }
+                        val t5 = System.currentTimeMillis()
+                        openAiResult = if (openRes.isSuccess) {
+                            BenchmarkEntry(timingMs = t5 - t4, card = openRes.getOrNull())
+                        } else {
+                            val err = openRes.exceptionOrNull()?.message ?: "Failed"
+                            BenchmarkEntry(timingMs = t5 - t4, error = err)
+                        }
+
+                        // 4. Claude AI isolated (no fallback)
+                        val t6 = System.currentTimeMillis()
+                        val claudeRes = runCatching {
+                            extractWithClaude(
+                                context = context,
+                                frontUri = Uri.fromFile(tempFile),
+                                backUri = null,
+                                apiKey = storage.claudeApiKey
+                            ).getOrThrow()
+                        }
+                        val t7 = System.currentTimeMillis()
+                        claudeResult = if (claudeRes.isSuccess) {
+                            BenchmarkEntry(timingMs = t7 - t6, card = claudeRes.getOrNull())
+                        } else {
+                            val err = claudeRes.exceptionOrNull()?.message ?: "Failed"
+                            BenchmarkEntry(timingMs = t7 - t6, error = err)
+                        }
+                    }
+                } finally {
+                    if (tempFile.exists()) {
+                        runCatching { tempFile.delete() }
+                    }
+                    isRunning = false
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MeishiReaderColors.CardSurface,
+        shape = CardShape,
+        title = {
+            Text("Debug Benchmark (OCR Comparison)", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { imagePickerLauncher.launch("image/*") },
+                    colors = tealButtonColors(),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (isRunning) "Running Benchmark..." else "Select Test Card Image")
+                }
+
+                if (isRunning) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = MeishiReaderColors.TealPrimary)
+                }
+
+                listOf(
+                    "ML Kit Offline" to offlineResult,
+                    "Gemini AI ($GEMINI_MODEL_NAME)" to geminiResult,
+                    "OpenAI ($OPENAI_MODEL_NAME)" to openAiResult,
+                    "Claude AI ($CLAUDE_MODEL_NAME)" to claudeResult
+                ).forEach { (engineName, res) ->
+                    Card(
+                        shape = RoundedCornerShape(8.dp),
+                        colors = navyTealCardColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(engineName, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MeishiReaderColors.NavyPrimary)
+                                Text(
+                                    text = when {
+                                        res != null && res.card != null -> "${res.timingMs} ms"
+                                        res != null -> "Failed (${res.error.take(20)})"
+                                        isRunning -> "Processing..."
+                                        else -> "N/A"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = if (res?.card != null) MeishiReaderColors.TealDark else Color.Red
+                                )
+                            }
+                            if (engineName.startsWith("ML Kit Offline") && mlKitStats != null) {
+                                Text(mlKitStats!!, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
+                            }
+                            if (res?.card != null) {
+                                val c = res.card
+                                Text("Name: ${c.fullName}", fontSize = 12.sp)
+                                Text("Company: ${c.company}", fontSize = 12.sp)
+                                Text("Title: ${c.jobTitle}", fontSize = 12.sp)
+                                Text("Email: ${c.email}", fontSize = 12.sp)
+                                Text("Phone: ${c.mobilePhone.ifBlank { c.workPhone }}", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }

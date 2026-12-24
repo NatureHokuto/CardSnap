@@ -52,4 +52,18 @@ class CardAiExtractionTest {
         assertEquals(0, offlineCalled)
         assertEquals("Cloud Success Card", result.card.fullName)
     }
+
+    @Test
+    fun testScannedCardTransientRawOcrLinesNotSerialized() {
+        val gson = com.google.gson.Gson()
+        val card = ScannedCard(
+            fullName = "Test User",
+            rawOcrLines = listOf("Line 1", "Line 2", "Line 3")
+        )
+        val json = gson.toJson(card)
+        assertFalse("JSON should not contain rawOcrLines", json.contains("rawOcrLines"))
+
+        val deserialized = gson.fromJson(json, ScannedCard::class.java)
+        assertTrue("Deserialized rawOcrLines should be empty", deserialized.rawOcrLines.isEmpty())
+    }
 }

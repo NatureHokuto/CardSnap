@@ -2,6 +2,7 @@ package jp.meishireader.app
 
 data class ParsedCardFields(
     val fullName: String = "",
+    val phoneticName: String = "",
     val jobTitle: String = "",
     val department: String = "",
     val company: String = "",
@@ -11,7 +12,8 @@ data class ParsedCardFields(
     val email: String = "",
     val website: String = "",
     val address: String = "",
-    val notes: String = ""
+    val notes: String = "",
+    val fieldConfidence: Map<String, Float?> = emptyMap()
 )
 
 object MeishiReaderParserEngine {
@@ -23,7 +25,8 @@ object MeishiReaderParserEngine {
         "partner", "founder", "co-founder", "coordinator", "officer",
         "advisor", "adviser", "lead", "head", "chief", "secretary", "executive",
         "代表取締役社長", "代表取締役", "専務取締役", "常務取締役", "取締役", "社長", "副社長",
-        "専務", "常務", "理事", "部長", "課長", "係長", "主任", "技師", "代表", "創業者", "執行役員"
+        "専務", "常務", "理事", "部長", "課長", "係長", "主任", "技師", "代表", "創業者", "執行役員",
+        "研究員", "主任研究員", "上席研究員", "フェロー", "アナリスト"
     )
 
     private val orgFormKeywords = setOf(
@@ -177,13 +180,23 @@ object MeishiReaderParserEngine {
         }
     }
 
-    fun isFuriganaLine(line: String): Boolean {
-        val trimmed = line.trim().trim('(', ')', '（', '）')
+    fun isFuriganaLine(line: String, hasKanjiNameOnCard: Boolean = true): Boolean {
+        val trimmed = line.trim()
         if (trimmed.isEmpty()) return false
-        val isPureKana = trimmed.all { ch ->
-            ch.isWhitespace() || (ch in '\u3040'..'\u309F') || (ch in '\u30A0'..'\u30FF')
+        val isExplicitParentheses = (trimmed.startsWith("（") && trimmed.endsWith("）")) ||
+                (trimmed.startsWith("(") && trimmed.endsWith(")"))
+        val isExplicitFuriganaHeader = trimmed.contains("ふりがな") || trimmed.contains("フリガナ")
+
+        val clean = trimmed.removePrefix("ふりがな").removePrefix("フリガナ").trim('(', ')', '（', '）', ' ', ':')
+        val isPureKana = clean.all { ch ->
+            ch.isWhitespace() || ch == '・' || (ch in '\u3040'..'\u309F') || (ch in '\u30A0'..'\u30FF')
         }
-        return isPureKana && trimmed.length in 2..30
+
+        if (!isPureKana || clean.length !in 2..30) return false
+
+        if (isExplicitParentheses || isExplicitFuriganaHeader) return true
+
+        return hasKanjiNameOnCard
     }
 
     private fun extractNumbersWithLabels(line: String): List<Pair<String, String>> {
@@ -237,8 +250,26 @@ object MeishiReaderParserEngine {
         return results
     }
 
-    fun parseLines(rawLines: List<String>, lineHeights: Map<String, Int> = emptyMap()): ParsedCardFields {
-        val lines = rawLines.map { normalizeFullWidth(it).trim() }.filter { it.isNotEmpty() }
+    fun parseLines(
+        rawLines: List<String>,
+        lineHeights: Map<String, Int> = emptyMap(),
+        lineConfidences: Map<String, Float?> = emptyMap(),
+        lineConfidencesList: List<Float?> = emptyList()
+    ): ParsedCardFields {
+        val indexedNonBlankLines = rawLines.mapIndexedNotNull { origIdx, raw ->
+            val norm = normalizeFullWidth(raw).trim()
+            if (norm.isNotEmpty()) {
+                val conf = if (lineConfidencesList.isNotEmpty()) {
+                    lineConfidencesList.getOrNull(origIdx)
+                } else {
+                    lineConfidences[raw] ?: lineConfidences[norm]
+                }
+                Triple(norm, origIdx, conf)
+            } else null
+        }
+
+        val lines = indexedNonBlankLines.map { it.first }
+        val lineConfs = indexedNonBlankLines.map { it.third }
         val allJoined = lines.joinToString("\n")
 
         val websiteRegex = Regex(
@@ -248,10 +279,12 @@ object MeishiReaderParserEngine {
         val website = websiteRegex.find(allJoined)?.value?.trimEnd('.', ',', ';').orEmpty()
 
         val allEmails = mutableListOf<String>()
-        for (line in lines) {
+        val emailLineIndices = mutableListOf<Int>()
+        for ((idx, line) in lines.withIndex()) {
             val foundEmail = extractAndCleanEmail(line)
             if (foundEmail.isNotEmpty() && foundEmail !in allEmails) {
                 allEmails.add(foundEmail)
+                emailLineIndices.add(idx)
             }
         }
         val email = allEmails.firstOrNull().orEmpty()
@@ -260,29 +293,51 @@ object MeishiReaderParserEngine {
         var workPhone = ""
         var mobilePhone = ""
         var fax = ""
+        val workPhoneIndices = mutableListOf<Int>()
+        val mobilePhoneIndices = mutableListOf<Int>()
+        val faxIndices = mutableListOf<Int>()
         val extraPhoneNotes = mutableListOf<String>()
         if (extraEmails.isNotEmpty()) {
             extraPhoneNotes.add("Other Emails: ${extraEmails.joinToString(", ")}")
         }
 
         val addressParts = mutableListOf<String>()
+        val addressIndices = mutableListOf<Int>()
+
         val titleParts = mutableListOf<String>()
+        val titleIndices = mutableListOf<Int>()
+
         val deptParts = mutableListOf<String>()
+        val deptIndices = mutableListOf<Int>()
+
         val companyParts = mutableListOf<String>()
+        val companyIndices = mutableListOf<Int>()
+
         val candidateLines = mutableListOf<Triple<String, Int, Int>>()
         val furiganaLines = mutableSetOf<String>()
 
         val processedLines = mutableSetOf<String>()
+
+        val hasKanjiNameOnCard = lines.any { line ->
+            line.any { ch -> ch in '\u4E00'..'\u9FFF' || ch in '\u3400'..'\u4DBF' } &&
+                    !isAddressLine(line) && !isOrgOrDeptLine(line)
+        }
 
         for ((lineIdx, line) in lines.withIndex()) {
             val extractedNumbers = extractNumbersWithLabels(line)
             if (extractedNumbers.isNotEmpty()) {
                 for ((type, num) in extractedNumbers) {
                     when (type) {
-                        "FAX" -> if (fax.isEmpty()) fax = num else extraPhoneNotes.add("Fax: $num")
-                        "MOBILE" -> if (mobilePhone.isEmpty()) mobilePhone = num else extraPhoneNotes.add("Mobile: $num")
+                        "FAX" -> {
+                            if (fax.isEmpty()) { fax = num; faxIndices.add(lineIdx) }
+                            else extraPhoneNotes.add("Fax: $num")
+                        }
+                        "MOBILE" -> {
+                            if (mobilePhone.isEmpty()) { mobilePhone = num; mobilePhoneIndices.add(lineIdx) }
+                            else extraPhoneNotes.add("Mobile: $num")
+                        }
                         else -> {
-                            if (workPhone.isEmpty()) workPhone = num
+                            if (workPhone.isEmpty()) { workPhone = num; workPhoneIndices.add(lineIdx) }
                             else extraPhoneNotes.add(num)
                         }
                     }
@@ -310,7 +365,10 @@ object MeishiReaderParserEngine {
                         .replace(Regex("(?i)\\b(?:tel|phone|e-?mail|email|fax|携帯|電話|ファックス|ｔｅｌ|ｆａｘ)\\b.*$"), "")
                         .trim()
                         .trimEnd(',')
-                    if (addrOnly.isNotEmpty()) addressParts.add(addrOnly)
+                    if (addrOnly.isNotEmpty()) {
+                        addressParts.add(addrOnly)
+                        addressIndices.add(lineIdx)
+                    }
                     processedLines.add(line)
                 }
                 isTitleLine(line) -> {
@@ -320,12 +378,14 @@ object MeishiReaderParserEngine {
                     }
                     if (matchedTitle != null && matchedTitle.any { it.code > 127 } && line.length > matchedTitle.length + 1) {
                         titleParts.add(matchedTitle)
+                        titleIndices.add(lineIdx)
                         val namePart = line.replace(matchedTitle, "").trim()
                         if (namePart.isNotEmpty() && !isOrgOrDeptLine(namePart) && !isAddressLine(namePart)) {
                             candidateLines.add(Triple(namePart, lineIdx, 30))
                         }
                     } else {
                         titleParts.add(line.trim().trimEnd(','))
+                        titleIndices.add(lineIdx)
                     }
                     processedLines.add(line)
                 }
@@ -335,8 +395,12 @@ object MeishiReaderParserEngine {
 
                     val ministryMatch = Regex("""^([\u4E00-\u9FFF]{2,4}[省庁府])([\u4E00-\u9FFF]{2,8}[局一部])""").find(cleanedLine)
                     if (ministryMatch != null) {
-                        if (companyParts.isEmpty()) companyParts.add(ministryMatch.groupValues[1])
+                        if (companyParts.isEmpty()) {
+                            companyParts.add(ministryMatch.groupValues[1])
+                            companyIndices.add(lineIdx)
+                        }
                         deptParts.add(ministryMatch.groupValues[2])
+                        deptIndices.add(lineIdx)
                     } else {
                         val isOrgForm = orgFormKeywords.any { kw ->
                             if (kw.any { it.code > 127 }) cleanedLine.contains(kw)
@@ -348,15 +412,17 @@ object MeishiReaderParserEngine {
                         }
                         if (isOrgForm && companyParts.isEmpty()) {
                             companyParts.add(cleanedLine)
+                            companyIndices.add(lineIdx)
                         } else if (isDeptForm) {
                             deptParts.add(cleanedLine)
+                            deptIndices.add(lineIdx)
                         } else {
                             extraPhoneNotes.add(cleanedLine)
                         }
                     }
                     processedLines.add(line)
                 }
-                isFuriganaLine(line) -> {
+                isFuriganaLine(line, hasKanjiNameOnCard) -> {
                     val cleanKana = line.trim().trim('(', ')', '（', '）')
                     candidateLines.add(Triple(cleanKana, lineIdx, -20))
                     furiganaLines.add(cleanKana)
@@ -414,13 +480,33 @@ object MeishiReaderParserEngine {
             val isBeforeAddress = idx < addressLineIdx
             if (companyParts.isEmpty() && isBeforeAddress && !titleParts.contains(cand)) {
                 companyParts.add(cand)
+                companyIndices.add(idx)
             } else if (!deptParts.contains(cand) && cand != bestName) {
                 extraPhoneNotes.add(cand)
             }
         }
 
+        fun confForIndices(indices: List<Int>): Float? {
+            val confs = indices.mapNotNull { lineConfs.getOrNull(it) }
+            return if (confs.isEmpty()) null else confs.minOrNull()
+        }
+
+        val fieldConfidence = mutableMapOf<String, Float?>()
+        if (bestName.isNotEmpty() && bestNameIdx != Int.MAX_VALUE) {
+            fieldConfidence["fullName"] = confForIndices(listOf(bestNameIdx))
+        }
+        if (companyParts.isNotEmpty()) fieldConfidence["company"] = confForIndices(companyIndices)
+        if (titleParts.isNotEmpty()) fieldConfidence["jobTitle"] = confForIndices(titleIndices)
+        if (deptParts.isNotEmpty()) fieldConfidence["department"] = confForIndices(deptIndices)
+        if (email.isNotEmpty()) fieldConfidence["email"] = confForIndices(emailLineIndices)
+        if (workPhone.isNotEmpty()) fieldConfidence["workPhone"] = confForIndices(workPhoneIndices)
+        if (mobilePhone.isNotEmpty()) fieldConfidence["mobilePhone"] = confForIndices(mobilePhoneIndices)
+        if (fax.isNotEmpty()) fieldConfidence["fax"] = confForIndices(faxIndices)
+        if (addressParts.isNotEmpty()) fieldConfidence["address"] = confForIndices(addressIndices)
+
         return ParsedCardFields(
             fullName = bestName,
+            phoneticName = "",
             jobTitle = titleParts.distinct().joinToString(" ").replace(Regex("\\s+"), " ").trim(),
             department = deptParts.distinct().joinToString(", ").replace(Regex("\\s+"), " ").trim(),
             company = companyParts.distinct().joinToString(", ").replace(Regex("\\s+"), " ").trim(),
@@ -430,7 +516,8 @@ object MeishiReaderParserEngine {
             email = email,
             website = website,
             address = addressParts.distinct().joinToString(", ").replace(Regex("\\s+"), " ").trim(),
-            notes = extraPhoneNotes.distinct().joinToString(" | ")
+            notes = extraPhoneNotes.distinct().joinToString(" | "),
+            fieldConfidence = fieldConfidence
         )
     }
 }

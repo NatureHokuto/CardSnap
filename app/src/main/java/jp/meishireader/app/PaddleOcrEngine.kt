@@ -9,7 +9,8 @@ data class OcrTextLine(
     val text: String,
     val height: Int,
     val source: String,
-    val boundingBox: Rect? = null
+    val boundingBox: Rect? = null,
+    val confidence: Float? = null
 )
 
 object PaddleOcrEngine {

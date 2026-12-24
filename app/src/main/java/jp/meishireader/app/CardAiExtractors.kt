@@ -15,6 +15,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.max
 
+const val GEMINI_MODEL_NAME = "gemini-3.5-flash"
+const val OPENAI_MODEL_NAME = "gpt-6-luna"
+const val CLAUDE_MODEL_NAME = "claude-sonnet-5-5"
+
 private const val CARD_EXTRACTION_PROMPT = """
 Extract business card details from the provided front image (and back image if present).
 Return ONLY a single valid JSON object with these exact keys (use "" if a field is missing):
@@ -152,7 +156,7 @@ suspend fun extractWithOpenAi(
         )
 
         val requestBody = JSONObject()
-            .put("model", "gpt-4o-mini")
+            .put("model", OPENAI_MODEL_NAME)
             .put("messages", messagesArray)
             .put("max_tokens", 1000)
             .put("temperature", 0.1)
@@ -172,7 +176,7 @@ suspend fun extractWithOpenAi(
         val message = firstChoice.getJSONObject("message")
         val rawContent = message.getString("content")
 
-        val method = if (backBase64 != null) "OpenAI GPT-4o-mini (2-Sided)" else "OpenAI GPT-4o-mini"
+        val method = if (backBase64 != null) "OpenAI $OPENAI_MODEL_NAME (2-Sided)" else "OpenAI $OPENAI_MODEL_NAME"
         parseScannedCardJson(rawContent, method)
     }
 }
@@ -230,7 +234,7 @@ suspend fun extractWithClaude(
         )
 
         val requestBody = JSONObject()
-            .put("model", "claude-3-5-sonnet-20241022")
+            .put("model", CLAUDE_MODEL_NAME)
             .put("max_tokens", 1000)
             .put("messages", messagesArray)
 
@@ -247,7 +251,7 @@ suspend fun extractWithClaude(
         val contentList = root.getJSONArray("content")
         val rawContent = contentList.getJSONObject(0).getString("text")
 
-        val method = if (backBase64 != null) "Claude 3.5 Sonnet (2-Sided)" else "Claude 3.5 Sonnet"
+        val method = if (backBase64 != null) "Claude $CLAUDE_MODEL_NAME (2-Sided)" else "Claude $CLAUDE_MODEL_NAME"
         parseScannedCardJson(rawContent, method)
     }
 }
