@@ -18,4 +18,12 @@
     <string name="pro_dialog_promo_desc">Google Playでプロモコードを入力して特典を引き換えます。</string>
     <string name="pro_dialog_redeem_button">Google Playでコードを引き換え</string>
     <string name="pro_dialog_close">閉じる</string>
+    <string name="scan_empty_title">スキャンした名刺はありません</string>
+    <string name="scan_empty_subtitle">カメラで名刺をスキャンするか、ギャラリーから読込みます</string>
+    <string name="scan_card_title">名刺をスキャン</string>
+    <string name="scan_card_subtitle">表面を撮影し、裏面がある場合は裏面も撮影します</string>
+    <string name="scan_upgrade_pill">★ アップグレード</string>
+    <string name="settings_choose_google_account">Googleアカウントを選択</string>
+    <string name="settings_add_google_account">Googleアカウントを追加</string>
+    <string name="settings_contacts_permission_denied">連絡先パーミッションが拒否されました。Googleアカウントを検出するには許可してください。</string>
 </resources>

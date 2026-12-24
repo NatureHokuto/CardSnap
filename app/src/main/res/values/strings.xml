@@ -18,4 +18,12 @@
     <string name="pro_dialog_promo_desc">Enter your Pro promo code in Google Play to redeem your license.</string>
     <string name="pro_dialog_redeem_button">Redeem Code in Google Play</string>
     <string name="pro_dialog_close">Close</string>
+    <string name="scan_empty_title">No scanned cards yet</string>
+    <string name="scan_empty_subtitle">Scan a card using the camera or import from gallery</string>
+    <string name="scan_card_title">Scan a business card</string>
+    <string name="scan_card_subtitle">Capture the front, then the back if the card has one</string>
+    <string name="scan_upgrade_pill">★ Upgrade</string>
+    <string name="settings_choose_google_account">Choose Google account</string>
+    <string name="settings_add_google_account">Add another Google account</string>
+    <string name="settings_contacts_permission_denied">Contacts permission denied. Allow permission to discover Google accounts.</string>
 </resources>

@@ -1,7 +1,9 @@
 package jp.meishireader.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -37,12 +43,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -137,7 +147,7 @@ private val MeishiReaderDarkColorScheme = darkColorScheme(
     outlineVariant = MeishiReaderColors.DarkBorderOutline
 )
 
-// Typography scale optimized for Japanese & English
+// Japanese-optimized typography scale with generous line heights and no tight letter-spacing
 val JapaneseTypography = Typography(
     titleLarge = TextStyle(
         fontFamily = FontFamily.Default,
@@ -239,6 +249,295 @@ val PillShape = RoundedCornerShape(50)
 val SectionHeadingWeight = FontWeight.SemiBold
 
 // Shared UI Components
+@Composable
+fun GradientHeader(
+    title: String,
+    caption: String,
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        MeishiReaderColors.NavyPrimary,
+                        MeishiReaderColors.TealPrimary
+                    )
+                )
+            )
+            .statusBarsPadding()
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .align(Alignment.BottomCenter)
+        ) {
+            val width = size.width
+            val height = size.height
+            val path = Path().apply {
+                moveTo(0f, height * 0.5f)
+                cubicTo(
+                    width * 0.35f, height * 0.9f,
+                    width * 0.65f, height * 0.2f,
+                    width, height * 0.6f
+                )
+                lineTo(width, height)
+                lineTo(0f, height)
+                close()
+            }
+            drawPath(
+                path = path,
+                color = Color.White.copy(alpha = 0.10f)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MeishiSpacing.md, vertical = MeishiSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = caption,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (trailingContent != null) {
+                Spacer(modifier = Modifier.width(MeishiSpacing.sm))
+                trailingContent()
+            }
+        }
+    }
+}
+
+@Composable
+fun ActionTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    badgeText: String? = null
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(MeishiRadius.card),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+        modifier = modifier
+            .defaultMinSize(minWidth = 80.dp, minHeight = 80.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(MeishiSpacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(Modifier.height(MeishiSpacing.xs))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!badgeText.isNullOrBlank() && badgeText != "Required" && badgeText != "必須" && badgeText != "Optional" && badgeText != "任意") {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PrimaryGradientButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    showChevron: Boolean = false
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(MeishiRadius.button),
+        color = Color.Transparent,
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .background(
+                brush = if (enabled) {
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            MeishiReaderColors.TealPrimary,
+                            MeishiReaderColors.NavyPrimary
+                        )
+                    )
+                } else {
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    )
+                },
+                shape = RoundedCornerShape(MeishiRadius.button)
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MeishiSpacing.md, vertical = MeishiSpacing.sm),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(MeishiSpacing.sm))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (showChevron) {
+                Spacer(Modifier.width(MeishiSpacing.sm))
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun StatusRow(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    leadingIcon: ImageVector = Icons.Default.CheckCircle,
+    iconTint: Color = MeishiReaderColors.TealPrimary
+) {
+    Card(
+        shape = RoundedCornerShape(MeishiRadius.card),
+        colors = navyTealCardColors(),
+        border = navyTealBorder(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(MeishiSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(Modifier.width(MeishiSpacing.md))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (onClick != null) {
+                Spacer(Modifier.width(MeishiSpacing.sm))
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WaveFooter(
+    modifier: Modifier = Modifier,
+    color: Color = MeishiReaderColors.TealPrimary.copy(alpha = 0.12f)
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(60.dp)
+    ) {
+        val width = size.width
+        val height = size.height
+        val path = Path().apply {
+            moveTo(0f, height * 0.4f)
+            cubicTo(
+                width * 0.25f, height * 0.1f,
+                width * 0.75f, height * 0.8f,
+                width, height * 0.3f
+            )
+            lineTo(width, height)
+            lineTo(0f, height)
+            close()
+        }
+        drawPath(path = path, color = color)
+    }
+}
+
 @Composable
 fun MeishiPrimaryButton(
     text: String,
@@ -362,6 +661,82 @@ fun MeishiLoadingState(
         CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(36.dp))
         if (message.isNotBlank()) {
             Text(text = message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+// Debug-Only Previews (Never shipped in release)
+@Composable
+private fun DesignSystemPreviewContent(lang: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(MeishiSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(MeishiSpacing.md)
+    ) {
+        GradientHeader(
+            title = if (lang == "ja") "名刺リーダー" else "Meishi Reader",
+            caption = if (lang == "ja") "バイリンガル名刺スキャナー" else "Bilingual Business Card Scanner"
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MeishiSpacing.md)
+        ) {
+            ActionTile(
+                icon = Icons.Default.Star,
+                label = if (lang == "ja") "表面スキャン" else "Scan Front",
+                onClick = {},
+                modifier = Modifier.weight(1f)
+            )
+            ActionTile(
+                icon = Icons.Default.Star,
+                label = if (lang == "ja") "裏面スキャン" else "Scan Back",
+                onClick = {},
+                modifier = Modifier.weight(1f),
+                badgeText = "PRO"
+            )
+        }
+        PrimaryGradientButton(
+            text = if (lang == "ja") "AIで名刺を抽出" else "Extract Card with AI",
+            onClick = {},
+            icon = Icons.Default.Star,
+            showChevron = true
+        )
+        StatusRow(
+            title = if (lang == "ja") "連絡先同期" else "Contacts Sync",
+            subtitle = if (lang == "ja") "Google アカウントと同期済み" else "Synced with Google Account",
+            onClick = {}
+        )
+        WaveFooter()
+    }
+}
+
+@Preview(name = "Light Mode EN", showBackground = true)
+@Composable
+fun DesignSystemPreviewLightEn() {
+    if (BuildConfig.DEBUG) {
+        MeishiReaderTheme(darkTheme = false) {
+            DesignSystemPreviewContent(lang = "en")
+        }
+    }
+}
+
+@Preview(name = "Dark Mode JA", showBackground = true)
+@Composable
+fun DesignSystemPreviewDarkJa() {
+    if (BuildConfig.DEBUG) {
+        MeishiReaderTheme(darkTheme = true) {
+            DesignSystemPreviewContent(lang = "ja")
+        }
+    }
+}
+
+@Preview(name = "Large Font Scale", showBackground = true, fontScale = 1.5f)
+@Composable
+fun DesignSystemPreviewLargeFont() {
+    if (BuildConfig.DEBUG) {
+        MeishiReaderTheme(darkTheme = false) {
+            DesignSystemPreviewContent(lang = "en")
         }
     }
 }

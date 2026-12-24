@@ -17,11 +17,21 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import android.net.Uri
 import android.os.Bundle
+import android.accounts.AccountManager
+import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import kotlinx.coroutines.Dispatchers
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +43,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -163,7 +174,9 @@ private fun proPriceLabel(lang: String, style: String): String {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         val initialLang = resolvePhoneLanguageCode()
         val storage = LocalStorage(this.applicationContext)
         setContent {
@@ -398,13 +411,14 @@ fun MeishiReaderApp(
 
     var pendingSyncAfterPermission by remember { mutableStateOf(false) }
     var pendingSingleCardSync by remember { mutableStateOf<ScannedCard?>(null) }
+    var contactsPermissionDenied by remember { mutableStateOf(false) }
 
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { perms ->
-        val granted = perms[Manifest.permission.READ_CONTACTS] == true &&
-                perms[Manifest.permission.WRITE_CONTACTS] == true
+        val granted = perms[Manifest.permission.READ_CONTACTS] == true
         if (granted) {
+            contactsPermissionDenied = false
             refreshAccounts()
             val single = pendingSingleCardSync
             val bulk = pendingSyncAfterPermission
@@ -416,6 +430,7 @@ fun MeishiReaderApp(
                 scope.launch { runSyncForCards(stagedCards) }
             }
         } else {
+            contactsPermissionDenied = true
             pendingSingleCardSync = null
             pendingSyncAfterPermission = false
             scope.launch {
@@ -578,18 +593,14 @@ fun MeishiReaderApp(
     }
 
     val isOnlyDebugPro = !isRealProUnlocked && BuildConfig.DEBUG && debugForceProState
-    val headerTitle = uiContext.getString(R.string.app_name)
-    val headerCaption = when {
-        isOnlyDebugPro -> "${uiContext.getString(R.string.app_caption)} • DEBUG PRO"
-        isPro -> "${uiContext.getString(R.string.app_caption)} • PRO"
-        else -> uiContext.getString(R.string.app_caption)
-    }
+    val headerTitle = uiText(activeLanguage, "Meishi Reader", "名刺リーダー")
+    val headerCaption = uiText(activeLanguage, "Scan • Save • Connect", "スキャン・保存・つながる")
 
     Scaffold(
-        containerColor = MeishiReaderColors.ScreenBackground,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            MeishiTopHeader(
+            GradientHeader(
                 title = headerTitle,
                 caption = headerCaption,
                 trailingContent = {
@@ -597,7 +608,7 @@ fun MeishiReaderApp(
                         if (!isPro) {
                             Surface(
                                 shape = PillShape,
-                                color = MeishiReaderColors.TealContainer,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
                                 modifier = Modifier.clickable {
                                     promptJoinPro(uiText(activeLanguage, "Meishi Reader Pro", "Meishi Reader Pro"))
                                 }
@@ -610,14 +621,14 @@ fun MeishiReaderApp(
                                     Icon(
                                         imageVector = Icons.Default.Star,
                                         contentDescription = null,
-                                        tint = MeishiReaderColors.TealDark,
+                                        tint = MaterialTheme.colorScheme.secondary,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "PRO",
+                                        text = uiText(activeLanguage, "Upgrade", "アップグレード"),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MeishiReaderColors.TealDark
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                 }
                             }
@@ -625,7 +636,7 @@ fun MeishiReaderApp(
                         } else if (isOnlyDebugPro) {
                             Surface(
                                 shape = PillShape,
-                                color = MeishiReaderColors.TealContainer
+                                color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -635,31 +646,36 @@ fun MeishiReaderApp(
                                     Icon(
                                         imageVector = Icons.Default.BugReport,
                                         contentDescription = null,
-                                        tint = MeishiReaderColors.TealDark,
+                                        tint = MaterialTheme.colorScheme.secondary,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
                                         text = "DEBUG PRO",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MeishiReaderColors.TealDark
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                 }
                             }
                             Spacer(Modifier.width(4.dp))
                         }
-                        TextButton(onClick = onToggleLanguage) {
+                        TextButton(
+                            onClick = onToggleLanguage,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Language,
-                                contentDescription = "Language",
-                                tint = MeishiReaderColors.TealPrimary,
+                                contentDescription = null,
+                                tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = if (activeLanguage == "ja") "EN" else "日本語",
-                                fontWeight = FontWeight.SemiBold,
-                                color = MeishiReaderColors.NavyPrimary
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
                             )
                         }
                     }
@@ -689,7 +705,7 @@ fun MeishiReaderApp(
                                 }
                             }
                         ) {
-                            Icon(Icons.Outlined.Style, contentDescription = uiText(activeLanguage, "Scan", "スキャン"))
+                            Icon(Icons.Outlined.Style, contentDescription = null)
                         }
                     },
                     label = {
@@ -701,9 +717,9 @@ fun MeishiReaderApp(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.70f),
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -712,7 +728,7 @@ fun MeishiReaderApp(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     alwaysShowLabel = true,
-                    icon = { Icon(Icons.Outlined.QrCode2, contentDescription = uiText(activeLanguage, "My QR", "マイQR")) },
+                    icon = { Icon(Icons.Outlined.QrCode2, contentDescription = null) },
                     label = {
                         Text(
                             text = uiText(activeLanguage, "My QR", "マイQR"),
@@ -722,9 +738,9 @@ fun MeishiReaderApp(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.70f),
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -741,7 +757,7 @@ fun MeishiReaderApp(
                         }
                     },
                     alwaysShowLabel = true,
-                    icon = { Icon(Icons.Outlined.Settings, contentDescription = uiText(activeLanguage, "Settings", "設定")) },
+                    icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
                     label = {
                         Text(
                             text = uiText(activeLanguage, "Settings", "設定"),
@@ -751,9 +767,9 @@ fun MeishiReaderApp(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.70f),
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -889,7 +905,18 @@ fun MeishiReaderApp(
                             storage.twoSidedMode = enabled
                         }
                     },
-                    onRefreshAccounts = { refreshAccounts() },
+                    onRefreshAccounts = {
+                        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                            contactsPermissionDenied = false
+                            refreshAccounts()
+                        } else {
+                            contactsPermissionLauncher.launch(
+                                arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+                            )
+                        }
+                    },
+                    isPermissionDenied = contactsPermissionDenied,
+                    activity = activity,
                     onSaveSettings = { newProvider, newKey, newGmail ->
                         val effectiveProvider = if (isPro) newProvider else CardAiProvider.GEMINI
                         selectedProvider = effectiveProvider
@@ -1187,303 +1214,114 @@ fun QueueScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+            Card(
+                shape = CardShape,
+                colors = navyTealCardColors(),
+                border = navyTealBorder(),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Card(
-                    shape = CardShape,
-                    colors = navyTealCardColors(),
-                    border = navyTealBorder(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MeishiReaderColors.TealContainer,
-                                    modifier = Modifier.size(38.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.DocumentScanner,
-                                            contentDescription = null,
-                                            tint = MeishiReaderColors.TealPrimary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                                Column {
-                                    Text(
-                                        text = uiText(lang, "Business Card Capture", "名刺スキャン"),
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MeishiReaderColors.NavyPrimary
-                                    )
-                                    Text(
-                                        text = uiText(lang, "Scan & extract with AI", "AIでスキャンして自動抽出"),
-                                        fontSize = 12.sp,
-                                        color = MeishiReaderColors.TextSecondary
-                                    )
-                                }
-                            }
-                            if (frontUri != null || backUri != null) {
-                                TextButton(
-                                    onClick = onClearSidesClick,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = uiText(lang, "Reset", "リセット"),
-                                        color = MeishiReaderColors.TealDark,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (frontUri != null) MeishiReaderColors.TealContainer.copy(alpha = 0.4f) else MeishiReaderColors.CardSurface,
-                                border = navyTealBorder(if (frontUri != null) MeishiReaderColors.TealPrimary else MeishiReaderColors.BorderOutline),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(110.dp)
-                                    .clickable(enabled = !isProcessingScan) { onScanFrontClick() }
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (frontUri != null) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
-                                        contentDescription = null,
-                                        tint = if (frontUri != null) MeishiReaderColors.TealPrimary else MeishiReaderColors.NavyPrimary,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = if (frontUri != null) uiText(lang, "Front Captured", "表面取得済み") else uiText(lang, "Scan Front", "表面スキャン"),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MeishiReaderColors.NavyPrimary,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = if (frontUri != null) uiText(lang, "Tap to Retake", "タップして再撮影") else uiText(lang, "Required", "必須"),
-                                        fontSize = 10.sp,
-                                        color = MeishiReaderColors.TextSecondary
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isPro && backUri != null) MeishiReaderColors.TealContainer.copy(alpha = 0.4f) else MeishiReaderColors.CardSurface,
-                                border = navyTealBorder(if (isPro && backUri != null) MeishiReaderColors.TealPrimary else MeishiReaderColors.BorderOutline),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(110.dp)
-                                    .clickable(enabled = !isProcessingScan) { onScanBackClick() }
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    if (!isPro) {
-                                        Icon(
-                                            imageVector = Icons.Default.Lock,
-                                            contentDescription = null,
-                                            tint = MeishiReaderColors.TealDark,
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            text = uiText(lang, "Scan Back", "裏面スキャン"),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MeishiReaderColors.NavyPrimary,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = "PRO",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MeishiReaderColors.TealDark
-                                        )
-                                    } else if (backUri == null) {
-                                        Icon(
-                                            imageVector = Icons.Default.AddAPhoto,
-                                            contentDescription = null,
-                                            tint = MeishiReaderColors.TealPrimary,
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            text = uiText(lang, "Scan Back", "裏面スキャン"),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MeishiReaderColors.NavyPrimary,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = uiText(lang, "Optional", "任意"),
-                                            fontSize = 10.sp,
-                                            color = MeishiReaderColors.TextSecondary
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = null,
-                                            tint = MeishiReaderColors.TealPrimary,
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            text = uiText(lang, "Back Captured", "裏面取得済み"),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MeishiReaderColors.NavyPrimary,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = uiText(lang, "Tap to Retake", "タップして再撮影"),
-                                            fontSize = 10.sp,
-                                            color = MeishiReaderColors.TealDark
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (frontUri != null) {
-                            Button(
-                                onClick = onExtractCardClick,
-                                enabled = !isProcessingScan,
-                                colors = tealButtonColors(),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Star,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = uiText(lang, "Extract Card with AI", "AIで名刺を抽出"),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        if (isProcessingScan) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                LinearProgressIndicator(
-                                    color = MeishiReaderColors.TealPrimary,
-                                    trackColor = MeishiReaderColors.TealContainer,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                if (processingProgress.isNotBlank()) {
-                                    Text(
-                                        text = processingProgress,
-                                        fontSize = 12.sp,
-                                        color = MeishiReaderColors.TextSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = onBatchScanClick,
-                    enabled = !isProcessingScan,
-                    border = navyTealBorder(MeishiReaderColors.TealPrimary),
-                    shape = RoundedCornerShape(12.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
+                        .padding(MeishiSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(MeishiSpacing.md)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.PhotoLibrary,
-                        contentDescription = null,
-                        tint = MeishiReaderColors.TealPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = uiText(lang, "Batch Scan from Gallery", "ギャラリーから一括スキャン"),
-                        color = MeishiReaderColors.TealDark,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (!isPro) {
-                        Spacer(Modifier.width(6.dp))
-                        Surface(
-                            shape = PillShape,
-                            color = MeishiReaderColors.TealContainer
-                        ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "PRO",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MeishiReaderColors.TealDark,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                text = stringResource(id = R.string.scan_card_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(id = R.string.scan_card_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        if (frontUri != null || backUri != null) {
+                            TextButton(onClick = onClearSidesClick) {
+                                Text(
+                                    text = uiText(lang, "Reset", "リセット"),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
                     }
-                }
 
-                OutlinedButton(
-                    onClick = onManualAddClick,
-                    enabled = !isProcessingScan && !isSyncing && syncingCardId == null,
-                    border = navyTealBorder(MeishiReaderColors.NavyPrimary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = null,
-                        tint = MeishiReaderColors.NavyPrimary,
-                        modifier = Modifier.size(18.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(MeishiSpacing.sm)
+                    ) {
+                        ActionTile(
+                            icon = if (frontUri != null) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
+                            label = if (frontUri != null) uiText(lang, "Front Captured", "表面取得済み") else uiText(lang, "Front Side", "表面"),
+                            onClick = onScanFrontClick,
+                            enabled = !isProcessingScan,
+                            badgeText = if (frontUri != null) uiText(lang, "Tap to retake", "タップして再撮影") else uiText(lang, "Required", "必須"),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        ActionTile(
+                            icon = if (!isPro) Icons.Default.Lock else if (backUri != null) Icons.Default.CheckCircle else Icons.Default.AddAPhoto,
+                            label = if (backUri != null) uiText(lang, "Back Captured", "裏面取得済み") else uiText(lang, "Back Side", "裏面"),
+                            onClick = onScanBackClick,
+                            enabled = !isProcessingScan,
+                            badgeText = if (!isPro) "PRO" else if (backUri != null) uiText(lang, "Tap to retake", "タップして再撮影") else uiText(lang, "Optional", "任意"),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    PrimaryGradientButton(
+                        text = uiText(lang, "Extract details", "データを抽出"),
+                        onClick = onExtractCardClick,
+                        enabled = frontUri != null && !isProcessingScan,
+                        icon = Icons.Default.Star,
+                        showChevron = true
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = uiText(lang, "Add Manually", "手動で入力"),
-                        color = MeishiReaderColors.NavyPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
+
+                    if (isProcessingScan) {
+                        MeishiLoadingState(message = processingProgress)
+                    }
                 }
             }
         }
 
-        if (cards.isNotEmpty()) {
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(MeishiSpacing.sm)
+            ) {
+                MeishiSecondaryButton(
+                    text = uiText(lang, "Batch Scan from Gallery", "ギャラリーから一括スキャン"),
+                    onClick = onBatchScanClick,
+                    enabled = !isProcessingScan,
+                    icon = if (!isPro) Icons.Default.Lock else Icons.Default.PhotoLibrary
+                )
+
+                MeishiSecondaryButton(
+                    text = uiText(lang, "Add Manually", "手動で入力"),
+                    onClick = onManualAddClick,
+                    enabled = !isProcessingScan && !isSyncing && syncingCardId == null,
+                    icon = Icons.Default.Edit
+                )
+            }
+        }
+
+        if (cards.isEmpty()) {
+            item {
+                MeishiEmptyState(
+                    title = stringResource(id = R.string.scan_empty_title),
+                    subtitle = stringResource(id = R.string.scan_empty_subtitle),
+                    icon = Icons.Outlined.Style
+                )
+            }
+        } else {
             item {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -2120,11 +1958,13 @@ fun SettingsScreen(
     currentProviderApiKey: String,
     keyForProvider: (CardAiProvider) -> String = { currentProviderApiKey },
     twoSidedMode: Boolean,
+    isPermissionDenied: Boolean = false,
     onRequestJoinPro: (String) -> Unit,
     onImportContactsClick: () -> Unit,
     onToggleTwoSided: (Boolean) -> Unit,
     onRefreshAccounts: () -> Unit,
-    onSaveSettings: (CardAiProvider, String, String) -> Unit
+    onSaveSettings: (CardAiProvider, String, String) -> Unit,
+    activity: Activity
 ) {
     val phoneDefaultLabel = uiText(lang, "Phone Contacts (Default)", "端末の連絡先（デフォルト）")
     var gmailInput by remember(currentGmail, isPro) {
@@ -2136,10 +1976,30 @@ fun SettingsScreen(
     var keyInput by remember(providerInput, currentProviderApiKey) {
         mutableStateOf(keyForProvider(providerInput))
     }
+    var keyVisible by remember { mutableStateOf(false) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var accountMenuExpanded by remember { mutableStateOf(false) }
     var showSavedNote by remember { mutableStateOf(false) }
+    var localAvailableAccounts by remember(availableAccounts, currentGmail) {
+        mutableStateOf((availableAccounts + currentGmail).filter { it.isNotBlank() }.distinct())
+    }
     val fieldColors = navyTealFieldColors()
+
+    val accountPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val accountName = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            if (!accountName.isNullOrBlank()) {
+                gmailInput = accountName
+                if (accountName !in localAvailableAccounts) {
+                    localAvailableAccounts = (localAvailableAccounts + accountName).distinct()
+                }
+                onSaveSettings(providerInput, keyInput, accountName)
+                showSavedNote = true
+            }
+        }
+    }
 
     fun triggerSave(p: CardAiProvider, k: String, g: String) {
         val resolvedGmail = if (g == phoneDefaultLabel) "" else g
@@ -2384,7 +2244,7 @@ fun SettingsScreen(
                                 triggerSave(providerInput, keyInput, phoneDefaultLabel)
                             }
                         )
-                        availableAccounts.forEach { acc ->
+                        localAvailableAccounts.forEach { acc ->
                             DropdownMenuItem(
                                 text = { Text(acc) },
                                 onClick = {
@@ -2397,6 +2257,44 @@ fun SettingsScreen(
                     }
                 }
 
+                MeishiSecondaryButton(
+                    text = stringResource(id = R.string.settings_choose_google_account),
+                    onClick = {
+                        if (!isPro) {
+                            onRequestJoinPro("Google Contacts Sync")
+                        } else {
+                            val intent = AccountManager.newChooseAccountIntent(
+                                null, null, arrayOf("com.google"), null, null, null, null
+                            )
+                            try {
+                                accountPickerLauncher.launch(intent)
+                            } catch (_: Exception) {
+                                Toast.makeText(activity, "Account picker unavailable", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    icon = if (!isPro) Icons.Default.Lock else Icons.Default.AccountCircle
+                )
+
+                MeishiSecondaryButton(
+                    text = stringResource(id = R.string.settings_add_google_account),
+                    onClick = {
+                        if (!isPro) {
+                            onRequestJoinPro("Google Contacts Sync")
+                        } else {
+                            val intent = Intent(Settings.ACTION_ADD_ACCOUNT).apply {
+                                putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
+                            }
+                            try {
+                                activity.startActivity(intent)
+                            } catch (_: Exception) {
+                                Toast.makeText(activity, "Add account settings unavailable", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    icon = if (!isPro) Icons.Default.Lock else Icons.Default.PersonAdd
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2404,9 +2302,8 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = uiText(lang, "Refresh Account List", "アカウント一覧を更新"),
-                        fontSize = 13.sp,
-                        color = MeishiReaderColors.TextPrimary,
-                        fontWeight = FontWeight.Medium
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(
                         onClick = {
@@ -2417,8 +2314,20 @@ fun SettingsScreen(
                             }
                         }
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, tint = MeishiReaderColors.TealPrimary)
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = uiText(lang, "Refresh Account List", "アカウント一覧を更新"),
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
                     }
+                }
+
+                if (isPermissionDenied) {
+                    Text(
+                        text = stringResource(id = R.string.settings_contacts_permission_denied),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         }
