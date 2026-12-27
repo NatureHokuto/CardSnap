@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import android.graphics.Bitmap
 import android.graphics.Color

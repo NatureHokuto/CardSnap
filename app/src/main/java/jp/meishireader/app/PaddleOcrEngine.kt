@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -9,12 +9,13 @@ data class OcrTextLine(
     val text: String,
     val height: Int,
     val source: String,
-    val boundingBox: Rect? = null
+    val boundingBox: Rect? = null,
+    val confidence: Float? = null
 )
 
 object PaddleOcrEngine {
     private const val TAG = "PaddleOcrEngine"
-    private const val BRIDGE_CLASS = "com.example.cardsnap.paddle.PaddleOcrBridge"
+    private const val BRIDGE_CLASS = "jp.meishireader.app.paddle.PaddleOcrBridge"
 
     @Volatile
     private var initialized = false
@@ -43,8 +44,8 @@ object PaddleOcrEngine {
                     else -> null
                 }
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "PaddleOCR recognition failed", e)
+        } catch (_: Exception) {
+            Log.w(TAG, "PaddleOCR recognition failed")
             emptyList()
         }
     }
@@ -69,8 +70,8 @@ object PaddleOcrEngine {
                 }
             } catch (_: ClassNotFoundException) {
                 bridgeInstance = null
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to initialize PaddleOCR bridge", e)
+            } catch (_: Exception) {
+                Log.w(TAG, "Failed to initialize PaddleOCR bridge")
                 bridgeInstance = null
             } finally {
                 initialized = true

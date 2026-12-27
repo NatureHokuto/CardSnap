@@ -1,14 +1,16 @@
+package jp.meishireader.app
+
 import android.util.Log
 
 /**
  * Helper utilities for tracing scan callbacks and cleaning extracted business card fields
  * without depending on external model classes.
  */
-object CardSnapDiagnostics {
-    private const val UI_TAG = "CardSnapUi"
+object MeishiReaderDiagnostics {
+    private const val UI_TAG = "MeishiReaderUi"
 
-    fun logUiStage(stage: String, message: String) {
-        Log.d(UI_TAG, "[$stage] $message")
+    fun logUiStage(stage: String) {
+        Log.d(UI_TAG, "[$stage] ui event")
     }
 }
 

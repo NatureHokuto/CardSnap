@@ -1,9 +1,10 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.material3.MaterialTheme
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -125,7 +125,7 @@ fun InAppQrScannerDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isDecoding) onDismiss() },
-        containerColor = CardSnapColors.CardSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
         shape = CardShape,
         title = {
             Row(
@@ -134,13 +134,13 @@ fun InAppQrScannerDialog(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = CardSnapColors.TealContainer,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.QrCodeScanner,
                         contentDescription = null,
-                        tint = CardSnapColors.TealDark,
+                        tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.padding(8.dp)
                     )
                 }
@@ -149,12 +149,12 @@ fun InAppQrScannerDialog(
                         text = "Meishi Reader Pro QR Scan",
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = CardSnapColors.NavyPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "In-app QR decoder • vCard, MECARD, URL & text",
                         fontSize = 12.sp,
-                        color = CardSnapColors.TealDark
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -166,14 +166,14 @@ fun InAppQrScannerDialog(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = CardSnapColors.SubtleSurface,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     border = navyTealBorder(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = statusMessage,
                         fontSize = 13.sp,
-                        color = CardSnapColors.TextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
@@ -184,11 +184,11 @@ fun InAppQrScannerDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(CardSnapColors.TealContainer, RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = CardSnapColors.TealPrimary,
+                            color = MaterialTheme.colorScheme.secondary,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(20.dp)
                         )
@@ -196,7 +196,7 @@ fun InAppQrScannerDialog(
                             text = "Reading QR code...",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = CardSnapColors.OnTealContainer
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                 }
@@ -222,7 +222,7 @@ fun InAppQrScannerDialog(
                 OutlinedButton(
                     onClick = { galleryQrLauncher.launch("image/*") },
                     enabled = !isDecoding,
-                    border = navyTealBorder(CardSnapColors.TealPrimary),
+                    border = navyTealBorder(MaterialTheme.colorScheme.secondary),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -231,13 +231,13 @@ fun InAppQrScannerDialog(
                     Icon(
                         imageVector = Icons.Default.PhotoLibrary,
                         contentDescription = null,
-                        tint = CardSnapColors.TealPrimary,
+                        tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "Pick QR Image from Gallery",
-                        color = CardSnapColors.TealDark,
+                        color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -248,7 +248,7 @@ fun InAppQrScannerDialog(
                 onClick = onDismiss,
                 enabled = !isDecoding
             ) {
-                Text("Close", color = CardSnapColors.TextSecondary, fontWeight = FontWeight.SemiBold)
+                Text("Close", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
             }
         }
     )

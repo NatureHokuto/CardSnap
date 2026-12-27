@@ -1,4 +1,4 @@
-package com.example.cardsnap
+package jp.meishireader.app
 
 import android.content.Context
 import com.google.gson.Gson
@@ -20,10 +20,14 @@ data class ScannedCard(
     val address: String = "",
     val japaneseAddress: String = "",
     val notes: String = "",
+    val linkedin: String = "",
     val imagePath: String = "",
     val backImagePath: String = "",
     val extractionMethod: String = "AI",
-    val scannedAt: Long = System.currentTimeMillis()
+    val scannedAt: Long = System.currentTimeMillis(),
+    @Transient val rawOcrLines: List<String> = emptyList(),
+    val isFavorite: Boolean = false,
+    val fieldConfidence: Map<String, Float?> = emptyMap()
 )
 
 data class UserProfile(
@@ -35,7 +39,8 @@ data class UserProfile(
     val mobile: String = "",
     val email: String = "",
     val website: String = "",
-    val address: String = ""
+    val address: String = "",
+    val linkedin: String = ""
 ) {
     fun toVCard(): String {
         return buildString {
@@ -56,12 +61,29 @@ data class UserProfile(
             if (phone.isNotBlank()) appendLine("TEL;TYPE=WORK,VOICE:${phone.trim()}")
             if (email.isNotBlank()) appendLine("EMAIL;TYPE=PREF,INTERNET:${email.trim()}")
             if (website.isNotBlank()) appendLine("URL:${website.trim()}")
+            if (linkedin.isNotBlank()) {
+                val exportUrl = linkedinForExport(linkedin)
+                if (exportUrl.isNotBlank()) {
+                    appendLine("X-SOCIALPROFILE;type=linkedin:$exportUrl")
+                }
+            }
             if (address.isNotBlank()) {
                 val cleanAddr = address.replace("\n", ", ").trim()
                 appendLine("ADR;TYPE=WORK:;;$cleanAddr;;;;")
             }
             append("END:VCARD")
         }
+    }
+}
+
+enum class CardAiProvider(val storageValue: String, val displayName: String) {
+    GEMINI("gemini", "Gemini"),
+    OPENAI("openai", "OpenAI (ChatGPT)"),
+    CLAUDE("claude", "Claude");
+
+    companion object {
+        fun fromStorage(value: String?): CardAiProvider =
+            entries.firstOrNull { it.storageValue.equals(value, ignoreCase = true) } ?: GEMINI
     }
 }
 
@@ -96,6 +118,10 @@ class LocalStorage(context: Context) {
         prefs.edit().putString("user_profile", gson.toJson(profile)).apply()
     }
 
+    var isProUnlocked: Boolean
+        get() = prefs.getBoolean("verified_pro_purchased", false)
+        set(value) = prefs.edit().putBoolean("verified_pro_purchased", value).apply()
+
     var twoSidedMode: Boolean
         get() = prefs.getBoolean("two_sided_mode", true)
         set(value) = prefs.edit().putBoolean("two_sided_mode", value).apply()
@@ -104,7 +130,41 @@ class LocalStorage(context: Context) {
         get() = prefs.getString("gemini_api_key", "") ?: ""
         set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
 
+    var aiProvider: CardAiProvider
+        get() = CardAiProvider.fromStorage(
+            prefs.getString("ai_provider", CardAiProvider.GEMINI.storageValue)
+        )
+        set(value) = prefs.edit().putString("ai_provider", value.storageValue).apply()
+
+    var openAiApiKey: String
+        get() = prefs.getString("openai_api_key", "") ?: ""
+        set(value) = prefs.edit().putString("openai_api_key", value.trim()).apply()
+
+    var claudeApiKey: String
+        get() = prefs.getString("claude_api_key", "") ?: ""
+        set(value) = prefs.edit().putString("claude_api_key", value.trim()).apply()
+
     var targetGmailAccount: String
         get() = prefs.getString("target_gmail", "") ?: ""
         set(value) = prefs.edit().putString("target_gmail", value.trim()).apply()
+
+    var targetAccountType: String
+        get() {
+            val type = prefs.getString("target_account_type", null)
+            if (type != null) return type
+            return if (targetGmailAccount.isNotBlank()) "com.google" else ""
+        }
+        set(value) = prefs.edit().putString("target_account_type", value.trim()).apply()
+
+    var debugForcePro: Boolean
+        get() = prefs.getBoolean("debug_force_pro", false)
+        set(value) = prefs.edit().putBoolean("debug_force_pro", value).apply()
+
+    var isNfcSharingEnabled: Boolean
+        get() = prefs.getBoolean("nfc_sharing_enabled", false)
+        set(value) = prefs.edit().putBoolean("nfc_sharing_enabled", value).apply()
+
+    var hasAcknowledgedCloudNotice: Boolean
+        get() = prefs.getBoolean("has_acknowledged_cloud_notice", false)
+        set(value) = prefs.edit().putBoolean("has_acknowledged_cloud_notice", value).apply()
 }

@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.CardSnap" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.MeishiReader" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">#145A52</item>
         <item name="colorPrimaryVariant">#0D403A</item>
         <item name="colorSecondary">#D39B45</item>
