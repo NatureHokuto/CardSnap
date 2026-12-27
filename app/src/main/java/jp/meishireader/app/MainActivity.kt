@@ -176,6 +176,9 @@ private fun contextForLanguage(base: Context, languageCode: String): Context {
 fun uiText(lang: String, en: String, ja: String): String =
     if (lang.equals("ja", ignoreCase = true)) ja else en
 
+fun needsCloudNotice(cloudWillBeUsed: Boolean, alreadyAcknowledged: Boolean): Boolean =
+    cloudWillBeUsed && !alreadyAcknowledged
+
 private fun proPriceLabel(lang: String, style: String): String {
     val isJa = lang.equals("ja", ignoreCase = true)
     return when (style) {
@@ -281,6 +284,7 @@ fun MeishiReaderApp(
     var showBatchProgressDialog by remember { mutableStateOf(false) }
     var showCloudNoticeDialog by remember { mutableStateOf(false) }
     var pendingCloudNoticeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var pendingCloudAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var batchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun keyForProvider(provider: CardAiProvider): String = when (provider) {
@@ -307,6 +311,12 @@ fun MeishiReaderApp(
     }
 
 
+
+    fun cloudNoticeRequired(provider: CardAiProvider): Boolean =
+        needsCloudNotice(
+            cloudWillBeUsed = provider != CardAiProvider.GEMINI || keyForProvider(provider).isNotBlank(),
+            alreadyAcknowledged = storage.hasAcknowledgedCloudNotice
+        )
 
     fun updateCards(newList: List<ScannedCard>) {
         viewModel.updateCards(newList, storage)
@@ -416,8 +426,8 @@ fun MeishiReaderApp(
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
-            val isCloud = provider == CardAiProvider.GEMINI || provider == CardAiProvider.OPENAI || provider == CardAiProvider.CLAUDE
-            if (isCloud && !storage.hasAcknowledgedCloudNotice) {
+            
+            if (cloudNoticeRequired(provider)) {
                 pendingCloudNoticeUris = uris
                 showCloudNoticeDialog = true
             } else {
@@ -450,7 +460,7 @@ fun MeishiReaderApp(
 
 
 
-    fun retryFailedCard(card: ScannedCard) {
+    fun retryFailedCardNow(card: ScannedCard) {
         if (card.imagePath.isBlank()) return
         scope.launch {
             val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
@@ -475,6 +485,17 @@ fun MeishiReaderApp(
     }
 
 
+
+    fun retryFailedCard(card: ScannedCard) {
+        if (card.imagePath.isBlank()) return
+        val noticeProvider = if (isPro) selectedProvider else CardAiProvider.GEMINI
+        if (cloudNoticeRequired(noticeProvider)) {
+            pendingCloudAction = { retryFailedCardNow(card) }
+            showCloudNoticeDialog = true
+            return
+        }
+        retryFailedCardNow(card)
+    }
 
     fun refreshAccounts() {
         val found = ContactsSyncHelper.getAvailableGoogleAccounts(appContext)
@@ -654,7 +675,7 @@ fun MeishiReaderApp(
         }
     }
 
-    fun extractFrontAndBackCard() {
+    fun extractFrontAndBackCardNow() {
         val front = pendingFrontUri ?: return
         val back = if (isPro && twoSidedMode) pendingBackUri else null
         val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
@@ -696,6 +717,17 @@ fun MeishiReaderApp(
             }
             snackbarHostState.showSnackbar(message)
         }
+    }
+
+    fun extractFrontAndBackCard() {
+        if (pendingFrontUri == null) return
+        val noticeProvider = if (isPro) selectedProvider else CardAiProvider.GEMINI
+        if (cloudNoticeRequired(noticeProvider)) {
+            pendingCloudAction = { extractFrontAndBackCardNow() }
+            showCloudNoticeDialog = true
+            return
+        }
+        extractFrontAndBackCardNow()
     }
 
     val isOnlyDebugPro = !isRealProUnlocked && BuildConfig.DEBUG && debugForceProState
@@ -1134,7 +1166,7 @@ fun MeishiReaderApp(
     if (showCloudNoticeDialog) {
         val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
         AlertDialog(
-            onDismissRequest = { showCloudNoticeDialog = false },
+            onDismissRequest = { showCloudNoticeDialog = false; pendingCloudAction = null; pendingCloudNoticeUris = emptyList() },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = CardShape,
             title = {
@@ -1151,10 +1183,14 @@ fun MeishiReaderApp(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             },
+            dismissButton = { TextButton(onClick = { showCloudNoticeDialog = false; pendingCloudAction = null; pendingCloudNoticeUris = emptyList() }) { Text(uiText(activeLanguage, "Cancel", "キャンセル")) } },
             confirmButton = {
                 Button(
                     onClick = {
                         storage.hasAcknowledgedCloudNotice = true
+                        val actionAfterNotice = pendingCloudAction
+                        pendingCloudAction = null
+                        actionAfterNotice?.invoke()
                         showCloudNoticeDialog = false
                         if (pendingCloudNoticeUris.isNotEmpty()) {
                             startBatchProcessing(pendingCloudNoticeUris)
