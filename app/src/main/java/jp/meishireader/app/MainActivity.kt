@@ -2650,6 +2650,17 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = keyInput,
                     onValueChange = { keyInput = it },
+                    visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { keyVisible = !keyVisible }) {
+                            Icon(
+                                imageVector = if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (keyVisible) uiText(lang, "Hide key", "キーを隠す") else uiText(lang, "Show key", "キーを表示"),
+                                tint = MeishiReaderColors.TealDark
+                            )
+                        }
+                    },
                     label = { Text(keyLabel) },
                     singleLine = true,
                     colors = fieldColors,
