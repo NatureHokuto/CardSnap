@@ -20,6 +20,7 @@ data class ScannedCard(
     val address: String = "",
     val japaneseAddress: String = "",
     val notes: String = "",
+    val linkedin: String = "",
     val imagePath: String = "",
     val backImagePath: String = "",
     val extractionMethod: String = "AI",
@@ -38,7 +39,8 @@ data class UserProfile(
     val mobile: String = "",
     val email: String = "",
     val website: String = "",
-    val address: String = ""
+    val address: String = "",
+    val linkedin: String = ""
 ) {
     fun toVCard(): String {
         return buildString {
@@ -59,6 +61,12 @@ data class UserProfile(
             if (phone.isNotBlank()) appendLine("TEL;TYPE=WORK,VOICE:${phone.trim()}")
             if (email.isNotBlank()) appendLine("EMAIL;TYPE=PREF,INTERNET:${email.trim()}")
             if (website.isNotBlank()) appendLine("URL:${website.trim()}")
+            if (linkedin.isNotBlank()) {
+                val exportUrl = linkedinForExport(linkedin)
+                if (exportUrl.isNotBlank()) {
+                    appendLine("X-SOCIALPROFILE;type=linkedin:$exportUrl")
+                }
+            }
             if (address.isNotBlank()) {
                 val cleanAddr = address.replace("\n", ", ").trim()
                 appendLine("ADR;TYPE=WORK:;;$cleanAddr;;;;")
@@ -140,7 +148,23 @@ class LocalStorage(context: Context) {
         get() = prefs.getString("target_gmail", "") ?: ""
         set(value) = prefs.edit().putString("target_gmail", value.trim()).apply()
 
+    var targetAccountType: String
+        get() {
+            val type = prefs.getString("target_account_type", null)
+            if (type != null) return type
+            return if (targetGmailAccount.isNotBlank()) "com.google" else ""
+        }
+        set(value) = prefs.edit().putString("target_account_type", value.trim()).apply()
+
     var debugForcePro: Boolean
         get() = prefs.getBoolean("debug_force_pro", false)
         set(value) = prefs.edit().putBoolean("debug_force_pro", value).apply()
+
+    var isNfcSharingEnabled: Boolean
+        get() = prefs.getBoolean("nfc_sharing_enabled", false)
+        set(value) = prefs.edit().putBoolean("nfc_sharing_enabled", value).apply()
+
+    var hasAcknowledgedCloudNotice: Boolean
+        get() = prefs.getBoolean("has_acknowledged_cloud_notice", false)
+        set(value) = prefs.edit().putBoolean("has_acknowledged_cloud_notice", value).apply()
 }

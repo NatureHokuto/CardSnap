@@ -11,10 +11,77 @@ data class ParsedCardFields(
     val fax: String = "",
     val email: String = "",
     val website: String = "",
+    val linkedin: String = "",
     val address: String = "",
     val notes: String = "",
     val fieldConfidence: Map<String, Float?> = emptyMap()
 )
+
+fun normalizeLinkedInUrl(input: String): String {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty()) return ""
+
+    val handleRegex = Regex("""(?:https?://)?(?:www\.)?linkedin\.com/in/([a-zA-Z0-9\-_%.]+)(?:[/?#].*)?""", RegexOption.IGNORE_CASE)
+    val match = handleRegex.find(trimmed)
+    if (match != null) {
+        val handle = match.groupValues[1].trim('/', '?', '#', '.')
+        if (handle.isNotEmpty()) {
+            return "https://www.linkedin.com/in/$handle"
+        }
+    }
+
+    val otherLinkedinRegex = Regex("""(?:https?://)?(?:www\.)?linkedin\.com/([a-zA-Z0-9\-_%./]+)(?:[/?#].*)?""", RegexOption.IGNORE_CASE)
+    val otherMatch = otherLinkedinRegex.find(trimmed)
+    if (otherMatch != null) {
+        val path = otherMatch.groupValues[1].trim('/', '?', '#')
+        if (path.isNotEmpty()) {
+            return "https://www.linkedin.com/$path"
+        }
+    }
+
+    val pureHandleRegex = Regex("""^[a-zA-Z0-9\-_%.]{2,100}$""")
+    if (pureHandleRegex.matches(trimmed) && !trimmed.contains("http") && !trimmed.contains("www.")) {
+        return "https://www.linkedin.com/in/$trimmed"
+    }
+
+    return trimmed
+}
+
+private val invalidHandleSuffixes = setOf(
+    "com", "net", "org", "jp", "co", "io", "info", "biz", "edu", "gov", "ac", "or"
+)
+
+fun isValidLinkedInInput(input: String): Boolean {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty()) return true
+
+    val lower = trimmed.lowercase()
+
+    if (lower.contains("linkedin.com/")) {
+        val norm = normalizeLinkedInUrl(trimmed)
+        return norm.startsWith("https://www.linkedin.com/")
+    }
+
+    if (lower.contains("http") || lower.contains("www.")) {
+        return false
+    }
+
+    val lastDotPart = lower.substringAfterLast(".", "")
+    if (lastDotPart in invalidHandleSuffixes) {
+        return false
+    }
+
+    val pureHandleRegex = Regex("""^[a-zA-Z0-9\-_%.]{2,100}$""")
+    return pureHandleRegex.matches(trimmed)
+}
+
+fun linkedinForExport(input: String): String {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty()) return ""
+    if (!isValidLinkedInInput(trimmed)) return ""
+    val norm = normalizeLinkedInUrl(trimmed)
+    return if (norm.startsWith("https://www.linkedin.com/")) norm else ""
+}
 
 object MeishiReaderParserEngine {
 
@@ -272,11 +339,17 @@ object MeishiReaderParserEngine {
         val lineConfs = indexedNonBlankLines.map { it.third }
         val allJoined = lines.joinToString("\n")
 
+        val linkedinRegex = Regex("""(?:https?://)?(?:www\.)?linkedin\.com/in/[a-zA-Z0-9\-_%/]+""", RegexOption.IGNORE_CASE)
+        val linkedinMatch = linkedinRegex.find(allJoined)?.value.orEmpty()
+        val linkedin = if (linkedinMatch.isNotBlank()) normalizeLinkedInUrl(linkedinMatch) else ""
+
         val websiteRegex = Regex(
             """(?:https?://|www\.)[A-Z0-9.-]+\.[A-Z]{2,}(?:/[^\s]*)?""",
             RegexOption.IGNORE_CASE
         )
-        val website = websiteRegex.find(allJoined)?.value?.trimEnd('.', ',', ';').orEmpty()
+        val website = websiteRegex.findAll(allJoined).firstOrNull { m ->
+            !m.value.contains("linkedin.com/in/", ignoreCase = true)
+        }?.value?.trimEnd('.', ',', ';').orEmpty()
 
         val allEmails = mutableListOf<String>()
         val emailLineIndices = mutableListOf<Int>()
@@ -515,6 +588,7 @@ object MeishiReaderParserEngine {
             fax = fax,
             email = email,
             website = website,
+            linkedin = linkedin,
             address = addressParts.distinct().joinToString(", ").replace(Regex("\\s+"), " ").trim(),
             notes = extraPhoneNotes.distinct().joinToString(" | "),
             fieldConfidence = fieldConfidence

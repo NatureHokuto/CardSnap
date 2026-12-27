@@ -18,17 +18,29 @@ import androidx.compose.foundation.lazy.grid.items
 import android.net.Uri
 import android.os.Bundle
 import android.accounts.AccountManager
+import androidx.lifecycle.ViewModelProvider
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.nfc.NfcAdapter
+import androidx.compose.foundation.BorderStroke
+import android.nfc.Tag
+import android.nfc.tech.Ndef
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import kotlinx.coroutines.Dispatchers
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -44,6 +56,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -157,7 +173,7 @@ private fun contextForLanguage(base: Context, languageCode: String): Context {
     return base.createConfigurationContext(config)
 }
 
-private fun uiText(lang: String, en: String, ja: String): String =
+fun uiText(lang: String, en: String, ja: String): String =
     if (lang.equals("ja", ignoreCase = true)) ja else en
 
 private fun proPriceLabel(lang: String, style: String): String {
@@ -223,10 +239,17 @@ fun MeishiReaderApp(
     var showProDialog by remember { mutableStateOf(false) }
     var proFeatureContext by remember { mutableStateOf("") }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var stagedCards by remember { mutableStateOf(storage.getStagedCards()) }
+    val viewModel: MainViewModel = remember(activity) {
+        ViewModelProvider(activity as androidx.lifecycle.ViewModelStoreOwner)[MainViewModel::class.java].apply {
+            initialize(storage)
+        }
+    }
+    val stagedCards = viewModel.stagedCards
+
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var userProfile by remember { mutableStateOf(storage.getUserProfile()) }
     var twoSidedMode by remember { mutableStateOf(isPro && storage.twoSidedMode) }
+    var nfcSharingState by remember { mutableStateOf(storage.isNfcSharingEnabled) }
     var selectedProvider by remember {
         mutableStateOf(if (isPro) storage.aiProvider else CardAiProvider.GEMINI)
     }
@@ -248,39 +271,17 @@ fun MeishiReaderApp(
     var syncingCardId by remember { mutableStateOf<String?>(null) }
     var editingCard by remember { mutableStateOf<ScannedCard?>(null) }
 
-    var batchSelectedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var showBatchPreview by remember { mutableStateOf(false) }
     var batchProcessedResults by remember { mutableStateOf<List<ScannedCard>>(emptyList()) }
     var showBatchReviewScreen by remember { mutableStateOf(false) }
 
-    val batchGalleryPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            batchSelectedUris = uris
-            showBatchPreview = true
-        }
-    }
-
-    fun promptJoinPro(featureName: String) {
-        proFeatureContext = featureName
-        showProDialog = true
-    }
-
-    fun unlockPro() {
-        isRealProUnlocked = true
-        storage.isProUnlocked = true
-        showProDialog = false
-        scope.launch {
-            snackbarHostState.showSnackbar(
-                uiText(
-                    activeLanguage,
-                    "Welcome to Meishi Reader Pro! All Pro features unlocked.",
-                    "Meishi Reader Proへようこそ！全Pro機能が解放されました。"
-                )
-            )
-        }
-    }
+    var batchTotalCount by remember { mutableIntStateOf(0) }
+    var batchCurrentIndex by remember { mutableIntStateOf(0) }
+    var isBatchCancelled by remember { mutableStateOf(false) }
+    var batchEngineName by remember { mutableStateOf("") }
+    var showBatchProgressDialog by remember { mutableStateOf(false) }
+    var showCloudNoticeDialog by remember { mutableStateOf(false) }
+    var pendingCloudNoticeUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var batchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun keyForProvider(provider: CardAiProvider): String = when (provider) {
         CardAiProvider.GEMINI -> geminiKey
@@ -305,27 +306,35 @@ fun MeishiReaderApp(
         }
     }
 
+
+
     fun updateCards(newList: List<ScannedCard>) {
-        stagedCards = newList
-        storage.saveStagedCards(newList)
+        viewModel.updateCards(newList, storage)
     }
 
     fun startBatchProcessing(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        android.util.Log.d("MeishiReaderBatch", "BATCH_SELECTED_COUNT: Selected ${uris.size} images from gallery")
-        scope.launch {
-            isProcessingScan = true
-            showBatchPreview = false
-            val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
+        val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
+        batchEngineName = provider.displayName
+        batchTotalCount = uris.size
+        batchCurrentIndex = 0
+        isBatchCancelled = false
+        showBatchProgressDialog = true
+        isProcessingScan = true
+
+        batchJob?.cancel()
+        batchJob = scope.launch {
             val activeKey = keyForProvider(provider)
             val processedList = mutableListOf<ScannedCard>()
+            val processedImageHashes = mutableSetOf<String>()
             var successCount = 0
             var failCount = 0
 
             for ((idx, uri) in uris.withIndex()) {
-                val imgNum = idx + 1
-                android.util.Log.d("MeishiReaderBatch", "BATCH_PROCESSING_START: Processing image $imgNum of ${uris.size} (URI: $uri)")
-                processingProgress = "${uris.size} images selected | $imgNum of ${uris.size} processed | $successCount successful | $failCount failed"
+                if (isBatchCancelled) {
+                    break
+                }
+                batchCurrentIndex = idx + 1
                 try {
                     val localFile = File(appContext.cacheDir, "batch_card_${System.currentTimeMillis()}_$idx.jpg")
                     val inputStream = appContext.contentResolver.openInputStream(uri)
@@ -333,7 +342,13 @@ fun MeishiReaderApp(
                     inputStream.use { input ->
                         localFile.outputStream().use { output -> input.copyTo(output) }
                     }
-                    android.util.Log.d("MeishiReaderBatch", "BATCH_CACHED_COUNT: Image $imgNum cached to ${localFile.absolutePath}")
+
+                    val imageDupKey = "${localFile.name}_${localFile.length()}"
+                    if (processedImageHashes.contains(imageDupKey)) {
+                        localFile.delete()
+                        continue
+                    }
+                    processedImageHashes.add(imageDupKey)
 
                     val localUri = Uri.fromFile(localFile)
                     val res = extractCardWithProvider(
@@ -344,12 +359,10 @@ fun MeishiReaderApp(
                         apiKey = activeKey
                     )
                     val extractedCard = res.card.copy(imagePath = localFile.absolutePath)
-                    android.util.Log.d("MeishiReaderBatch", "BATCH_EXTRACTION_SUCCESS: Image $imgNum extracted method=${extractedCard.extractionMethod}, Name=${extractedCard.fullName}")
                     processedList.add(extractedCard)
                     successCount++
                 } catch (e: Exception) {
                     failCount++
-                    android.util.Log.e("MeishiReaderBatch", "BATCH_EXTRACTION_FAILED: Image $imgNum failed: ${e.localizedMessage}", e)
                     processedList.add(
                         ScannedCard(
                             extractionMethod = "Gallery Batch (Failed)",
@@ -361,15 +374,107 @@ fun MeishiReaderApp(
             }
 
             isProcessingScan = false
-            processingProgress = ""
-            android.util.Log.d("MeishiReaderBatch", "BATCH_RECORDS_RETURNED: Processed ${processedList.size} records")
-            batchProcessedResults = processedList
-            android.util.Log.d("MeishiReaderBatch", "BATCH_SESSION_STORED: Stored ${processedList.size} records in batch session")
-            showBatchReviewScreen = true
-            android.util.Log.d("MeishiReaderBatch", "BATCH_NAVIGATE_REVIEW: Triggered navigate to Batch Review Screen (showBatchReviewScreen=true)")
-            snackbarHostState.showSnackbar("Batch processed ${successCount} of ${uris.size} images successfully (${failCount} failed).")
+            showBatchProgressDialog = false
+
+            if (processedList.isNotEmpty()) {
+                val batchCardIds = processedList.map { it.id }.toSet()
+                val batchImagePaths = processedList.flatMap { listOf(it.imagePath, it.backImagePath) }.filter { it.isNotBlank() }
+
+                updateCards(processedList + stagedCards)
+
+                val snackbarMessage = if (failCount > 0) {
+                    contextForLanguage(appContext, activeLanguage).getString(
+                        R.string.batch_added_with_failed_snackbar, successCount, failCount
+                    )
+                } else {
+                    contextForLanguage(appContext, activeLanguage).getString(
+                        R.string.batch_added_snackbar, successCount
+                    )
+                }
+                val undoActionLabel = contextForLanguage(appContext, activeLanguage).getString(R.string.batch_undo_action)
+
+                val result = snackbarHostState.showSnackbar(
+                    message = snackbarMessage,
+                    actionLabel = undoActionLabel,
+                    duration = SnackbarDuration.Long
+                )
+
+                if (result == SnackbarResult.ActionPerformed) {
+                    updateCards(stagedCards.filterNot { it.id in batchCardIds })
+                    batchImagePaths.forEach { path ->
+                        runCatching { File(path).delete() }
+                    }
+                    val undoConfirmedMsg = contextForLanguage(appContext, activeLanguage).getString(R.string.batch_undo_confirmed)
+                    snackbarHostState.showSnackbar(undoConfirmedMsg)
+                }
+            }
         }
     }
+
+    val batchGalleryPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
+            val isCloud = provider == CardAiProvider.GEMINI || provider == CardAiProvider.OPENAI || provider == CardAiProvider.CLAUDE
+            if (isCloud && !storage.hasAcknowledgedCloudNotice) {
+                pendingCloudNoticeUris = uris
+                showCloudNoticeDialog = true
+            } else {
+                startBatchProcessing(uris)
+            }
+        }
+    }
+
+    fun promptJoinPro(featureName: String) {
+        proFeatureContext = featureName
+        showProDialog = true
+    }
+
+    fun unlockPro() {
+        isRealProUnlocked = true
+        storage.isProUnlocked = true
+        showProDialog = false
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                uiText(
+                    activeLanguage,
+                    "Welcome to Meishi Reader Pro! All Pro features unlocked.",
+                    "Meishi Reader Proへようこそ！全Pro機能が解放されました。"
+                )
+            )
+        }
+    }
+
+
+
+
+
+    fun retryFailedCard(card: ScannedCard) {
+        if (card.imagePath.isBlank()) return
+        scope.launch {
+            val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
+            val activeKey = keyForProvider(provider)
+            try {
+                val file = File(card.imagePath)
+                val uri = if (file.exists()) Uri.fromFile(file) else Uri.parse(card.imagePath)
+                val res = extractCardWithProvider(
+                    context = appContext,
+                    provider = provider,
+                    frontUri = uri,
+                    backUri = null,
+                    apiKey = activeKey
+                )
+                val retriedCard = res.card.copy(id = card.id, imagePath = card.imagePath)
+                updateCards(stagedCards.map { if (it.id == card.id) retriedCard else it })
+                snackbarHostState.showSnackbar(uiText(activeLanguage, "Card re-processed successfully.", "名刺を再処理しました。"))
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar(uiText(activeLanguage, "Retry failed: ${e.localizedMessage}", "再試行失敗: ${e.localizedMessage}"))
+            }
+        }
+    }
+
+
 
     fun refreshAccounts() {
         val found = ContactsSyncHelper.getAvailableGoogleAccounts(appContext)
@@ -392,7 +497,8 @@ fun MeishiReaderApp(
             val (result, syncedIds) = ContactsSyncHelper.syncBatchToGoogleContacts(
                 context = appContext,
                 cards = cardsToSync,
-                gmailAccount = effectiveGmail
+                gmailAccount = effectiveGmail,
+                accountType = storage.targetAccountType
             )
             val syncedSet = syncedIds.toSet()
             val remaining = stagedCards.filterNot { it.id in syncedSet }
@@ -594,7 +700,7 @@ fun MeishiReaderApp(
 
     val isOnlyDebugPro = !isRealProUnlocked && BuildConfig.DEBUG && debugForceProState
     val headerTitle = uiText(activeLanguage, "Meishi Reader", "名刺リーダー")
-    val headerCaption = uiText(activeLanguage, "Scan • Save • Connect", "スキャン・保存・つながる")
+    val headerCaption = uiText(activeLanguage, "Bilingual Business Card Scanner", "日英対応 名刺スキャナー")
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -605,35 +711,7 @@ fun MeishiReaderApp(
                 caption = headerCaption,
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!isPro) {
-                            Surface(
-                                shape = PillShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.clickable {
-                                    promptJoinPro(uiText(activeLanguage, "Meishi Reader Pro", "Meishi Reader Pro"))
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = uiText(activeLanguage, "Upgrade", "アップグレード"),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(4.dp))
-                        } else if (isOnlyDebugPro) {
+                        if (isPro) {
                             Surface(
                                 shape = PillShape,
                                 color = MaterialTheme.colorScheme.secondaryContainer
@@ -644,13 +722,13 @@ fun MeishiReaderApp(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.BugReport,
+                                        imageVector = if (isOnlyDebugPro) Icons.Default.BugReport else Icons.Default.Star,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.secondary,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "DEBUG PRO",
+                                        text = if (isOnlyDebugPro) "DEBUG PRO" else "PRO",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -837,7 +915,8 @@ fun MeishiReaderApp(
                                 .forEach { path -> runCatching { File(path).delete() } }
                         }
                         updateCards(emptyList())
-                    }
+                    },
+                    onRetryCard = { card -> retryFailedCard(card) }
                 )
 
                 1 -> MyQrCardScreen(
@@ -845,8 +924,19 @@ fun MeishiReaderApp(
                     isPro = isPro,
                     activity = activity,
                     profile = userProfile,
+                    nfcSharingMode = isPro && nfcSharingState,
+                    nfcHardwareAvailable = NfcAdapter.getDefaultAdapter(activity) != null,
+                    nfcAdapterEnabled = NfcAdapter.getDefaultAdapter(activity)?.isEnabled == true,
                     onRequestJoinPro = {
-                        promptJoinPro(uiText(activeLanguage, "Business QR Profile", "ビジネスQRプロフィール"))
+                        promptJoinPro(uiText(activeLanguage, "NFC Sharing", "NFCタッチで名刺を共有"))
+                    },
+                    onToggleNfcSharing = { enabled ->
+                        if (!isPro) {
+                            promptJoinPro(uiText(activeLanguage, "NFC Sharing", "NFCタッチで名刺を共有"))
+                        } else {
+                            nfcSharingState = enabled
+                            storage.isNfcSharingEnabled = enabled
+                        }
                     },
                     onSaveProfile = { updated ->
                         userProfile = updated
@@ -875,6 +965,17 @@ fun MeishiReaderApp(
                     ),
                     keyForProvider = { keyForProvider(it) },
                     twoSidedMode = isPro && twoSidedMode,
+                    nfcSharingMode = isPro && nfcSharingState,
+                    nfcHardwareAvailable = NfcAdapter.getDefaultAdapter(activity) != null,
+                    nfcAdapterEnabled = NfcAdapter.getDefaultAdapter(activity)?.isEnabled == true,
+                    onToggleNfcSharing = { enabled ->
+                        if (!isPro) {
+                            promptJoinPro(uiText(activeLanguage, "NFC Sharing", "NFCタッチで名刺を共有"))
+                        } else {
+                            nfcSharingState = enabled
+                            storage.isNfcSharingEnabled = enabled
+                        }
+                    },
                     onRequestJoinPro = { feature -> promptJoinPro(feature) },
                     onImportContactsClick = {
                         if (!isPro) {
@@ -917,7 +1018,7 @@ fun MeishiReaderApp(
                     },
                     isPermissionDenied = contactsPermissionDenied,
                     activity = activity,
-                    onSaveSettings = { newProvider, newKey, newGmail ->
+                    onSaveSettings = { newProvider, newKey, newGmail, newType ->
                         val effectiveProvider = if (isPro) newProvider else CardAiProvider.GEMINI
                         selectedProvider = effectiveProvider
                         storage.aiProvider = effectiveProvider
@@ -925,9 +1026,13 @@ fun MeishiReaderApp(
                         if (isPro) {
                             targetGmail = newGmail
                             storage.targetGmailAccount = newGmail
+                            if (newType != null) {
+                                storage.targetAccountType = newType
+                            }
                         } else {
                             targetGmail = ""
                             storage.targetGmailAccount = ""
+                            storage.targetAccountType = ""
                         }
                         scope.launch {
                             snackbarHostState.showSnackbar(
@@ -976,14 +1081,91 @@ fun MeishiReaderApp(
         )
     }
 
-    if (showBatchPreview) {
-        BatchPreviewDialog(
-            uris = batchSelectedUris,
-            onDismiss = { showBatchPreview = false },
-            onRemoveUri = { uriToRemove ->
-                batchSelectedUris = batchSelectedUris.filterNot { it == uriToRemove }
+    if (showBatchProgressDialog) {
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = CardShape,
+            title = {
+                Text(
+                    text = uiText(activeLanguage, "Batch Scanning", "一括スキャン"),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
             },
-            onStartProcessing = { startBatchProcessing(it) }
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.batch_progress_counter, batchCurrentIndex, batchTotalCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(id = R.string.batch_progress_engine, batchEngineName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LinearProgressIndicator(
+                        progress = { if (batchTotalCount > 0) batchCurrentIndex.toFloat() / batchTotalCount.toFloat() else 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        isBatchCancelled = true
+                        batchJob?.cancel()
+                    }
+                ) {
+                    Text(uiText(activeLanguage, "Cancel", "キャンセル"), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        )
+    }
+
+    if (showCloudNoticeDialog) {
+        val provider = if (isPro) selectedProvider else CardAiProvider.GEMINI
+        AlertDialog(
+            onDismissRequest = { showCloudNoticeDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = CardShape,
+            title = {
+                Text(
+                    text = stringResource(id = R.string.cloud_notice_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(id = R.string.cloud_notice_message, provider.displayName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        storage.hasAcknowledgedCloudNotice = true
+                        showCloudNoticeDialog = false
+                        if (pendingCloudNoticeUris.isNotEmpty()) {
+                            startBatchProcessing(pendingCloudNoticeUris)
+                            pendingCloudNoticeUris = emptyList()
+                        }
+                    },
+                    colors = tealButtonColors()
+                ) {
+                    Text(stringResource(id = R.string.cloud_notice_ok))
+                }
+            }
         )
     }
 
@@ -1206,7 +1388,8 @@ fun QueueScreen(
     onSyncCard: (ScannedCard) -> Unit,
     onEditCard: (ScannedCard) -> Unit,
     onDeleteCard: (ScannedCard) -> Unit,
-    onClearAll: () -> Unit
+    onClearAll: () -> Unit,
+    onRetryCard: (ScannedCard) -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1461,7 +1644,7 @@ fun QueueScreen(
                                         color = MeishiReaderColors.TealContainer
                                     ) {
                                         Text(
-                                            text = card.extractionMethod,
+                                            text = formatExtractionMethodLabel(card.extractionMethod, lang),
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MeishiReaderColors.TealDark,
@@ -1495,6 +1678,16 @@ fun QueueScreen(
                                 )
                             }
 
+                            if (card.linkedin.isNotBlank()) {
+                                Text(
+                                    text = card.linkedin,
+                                    fontSize = 12.sp,
+                                    color = MeishiReaderColors.TealPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
                             val phone = card.mobilePhone.ifBlank { card.workPhone }
                             if (phone.isNotBlank()) {
                                 Text(
@@ -1516,6 +1709,14 @@ fun QueueScreen(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (card.extractionMethod.contains("Failed", ignoreCase = true)) {
+                            TextButton(onClick = { onRetryCard(card) }, enabled = canEdit) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, tint = MeishiReaderColors.TealPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(id = R.string.card_retry_button), fontSize = 12.sp, color = MeishiReaderColors.TealPrimary)
+                            }
+                        }
+
                         IconButton(
                             onClick = { onEditCard(card) },
                             enabled = canEdit
@@ -1569,10 +1770,15 @@ fun MyQrCardScreen(
     isPro: Boolean,
     activity: Activity,
     profile: UserProfile,
+    nfcSharingMode: Boolean = false,
+    nfcHardwareAvailable: Boolean = true,
+    nfcAdapterEnabled: Boolean = true,
     onRequestJoinPro: () -> Unit,
+    onToggleNfcSharing: (Boolean) -> Unit = {},
     onSaveProfile: (UserProfile) -> Unit
 ) {
     var qrMode by remember(isPro) { mutableStateOf("Default") }
+    var showNfcDialog by remember { mutableStateOf(false) }
 
     var fullName by remember(profile) { mutableStateOf(profile.fullName) }
     var jobTitle by remember(profile) { mutableStateOf(profile.jobTitle) }
@@ -1583,9 +1789,11 @@ fun MyQrCardScreen(
     var email by remember(profile) { mutableStateOf(profile.email) }
     var website by remember(profile) { mutableStateOf(profile.website) }
     var address by remember(profile) { mutableStateOf(profile.address) }
+    var linkedin by remember(profile) { mutableStateOf(profile.linkedin) }
 
     val fieldColors = navyTealFieldColors()
     val useBusinessFields = isPro && qrMode == "Business"
+    val isLinkedInInvalid = useBusinessFields && linkedin.isNotBlank() && !isValidLinkedInInput(linkedin)
 
     val currentDraft = if (useBusinessFields) {
         UserProfile(
@@ -1597,7 +1805,8 @@ fun MyQrCardScreen(
             mobile = mobile.trim(),
             email = email.trim(),
             website = website.trim(),
-            address = address.trim()
+            address = address.trim(),
+            linkedin = linkedinForExport(linkedin)
         )
     } else {
         UserProfile(
@@ -1609,16 +1818,27 @@ fun MyQrCardScreen(
             mobile = "",
             email = email.trim(),
             website = "",
-            address = ""
+            address = "",
+            linkedin = linkedinForExport(linkedin)
         )
     }
     val vCardText = remember(currentDraft) { currentDraft.toVCard() }
     val qrBitmap = remember(vCardText) { generateQrBitmap(vCardText, size = 420) }
 
+    if (showNfcDialog) {
+        NfcWriteDialog(
+            lang = lang,
+            profile = currentDraft,
+            activity = activity,
+            onDismiss = { showNfcDialog = false }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1689,19 +1909,42 @@ fun MyQrCardScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val isProfileBlank = fullName.isBlank() && company.isBlank() && email.isBlank()
+
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = Color.White,
-                    border = navyTealBorder(MeishiReaderColors.NavyPrimary.copy(alpha = 0.25f))
+                    border = navyTealBorder(MeishiReaderColors.NavyPrimary.copy(alpha = 0.25f)),
+                    modifier = Modifier.size(190.dp)
                 ) {
-                    qrBitmap?.let { bmp ->
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "My vCard QR Code",
-                            modifier = Modifier
-                                .size(190.dp)
-                                .padding(12.dp)
-                        )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(12.dp)) {
+                        when {
+                            isProfileBlank -> {
+                                Text(
+                                    text = stringResource(id = R.string.qr_blank_profile_prompt),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontSize = 12.sp,
+                                    color = MeishiReaderColors.TextSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            qrBitmap != null -> {
+                                Image(
+                                    bitmap = qrBitmap.asImageBitmap(),
+                                    contentDescription = stringResource(id = R.string.qr_code_desc),
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            else -> {
+                                Text(
+                                    text = stringResource(id = R.string.qr_generation_failed),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1722,20 +1965,126 @@ fun MyQrCardScreen(
                     Text(subtitle, fontSize = 13.sp, color = MeishiReaderColors.TextSecondary)
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/x-vcard"
-                            putExtra(Intent.EXTRA_TEXT, vCardText)
-                        }
-                        activity.startActivity(Intent.createChooser(sendIntent, "Share vCard"))
-                    },
-                    border = navyTealBorder(MeishiReaderColors.TealPrimary),
-                    shape = RoundedCornerShape(12.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(MeishiSpacing.sm)
                 ) {
-                    Icon(Icons.Default.Share, contentDescription = null, tint = MeishiReaderColors.TealPrimary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(uiText(lang, "Share vCard", "vCardを共有"), color = MeishiReaderColors.TealDark, fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(
+                        onClick = {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/x-vcard"
+                                putExtra(Intent.EXTRA_TEXT, vCardText)
+                            }
+                            activity.startActivity(Intent.createChooser(sendIntent, "Share vCard"))
+                        },
+                        border = navyTealBorder(MaterialTheme.colorScheme.secondary),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(uiText(lang, "Share vCard", "vCardを共有"), color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    HorizontalDivider(color = MeishiReaderColors.BorderOutline)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (!isPro) Icons.Default.Lock else Icons.Default.Nfc,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = stringResource(id = R.string.settings_nfc_share_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (!isPro) {
+                                        Text(
+                                            text = "PRO",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(id = R.string.settings_nfc_share_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = isPro && nfcSharingMode && nfcHardwareAvailable,
+                            enabled = nfcHardwareAvailable,
+                            onCheckedChange = { enabled ->
+                                if (!isPro) {
+                                    onRequestJoinPro()
+                                } else {
+                                    onToggleNfcSharing(enabled)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = MeishiReaderColors.TealPrimary
+                            )
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(id = R.string.settings_nfc_privacy_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (!nfcHardwareAvailable) {
+                        Text(
+                            text = stringResource(id = R.string.nfc_state_no_hardware),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (!nfcAdapterEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.nfc_state_off),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        activity.startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
+                                    } catch (_: Exception) {}
+                                }
+                            ) {
+                                Text(stringResource(id = R.string.nfc_open_settings), fontSize = 11.sp)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1770,13 +2119,31 @@ fun MyQrCardScreen(
                     OutlinedTextField(value = mobile, onValueChange = { mobile = it }, label = { Text(uiText(lang, "Mobile", "携帯番号")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text(uiText(lang, "Work Phone", "勤務先電話")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = website, onValueChange = { website = it }, label = { Text(uiText(lang, "Website", "Webサイト")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    val isLinkedInInvalid = linkedin.isNotBlank() && !isValidLinkedInInput(linkedin)
+                    OutlinedTextField(
+                        value = linkedin,
+                        onValueChange = { linkedin = it },
+                        label = { Text("LinkedIn") },
+                        isError = isLinkedInInvalid,
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (isLinkedInInvalid) {
+                        Text(
+                            text = stringResource(id = R.string.linkedin_invalid_error),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(uiText(lang, "Address", "住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
                 }
 
                 Button(
                     onClick = {
                         val mergedToSave = if (useBusinessFields) {
-                            currentDraft
+                            currentDraft.copy(linkedin = linkedin.trim())
                         } else {
                             profile.copy(
                                 fullName = fullName.trim(),
@@ -1786,6 +2153,7 @@ fun MyQrCardScreen(
                         }
                         onSaveProfile(mergedToSave)
                     },
+                    enabled = !isLinkedInInvalid,
                     colors = navyButtonColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -1801,9 +2169,18 @@ fun MyQrCardScreen(
     }
 }
 
-private fun generateQrBitmap(content: String, size: Int): Bitmap? {
+fun generateQrMatrix(content: String, size: Int = 420): com.google.zxing.common.BitMatrix? {
+    if (content.isBlank()) return null
     return try {
-        val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size)
+        QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun generateQrBitmap(content: String, size: Int): Bitmap? {
+    val bitMatrix = generateQrMatrix(content, size) ?: return null
+    return try {
         Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
             for (x in 0 until size) {
                 for (y in 0 until size) {
@@ -1836,113 +2213,174 @@ fun EditCardDialog(
     var address by remember(card.id) { mutableStateOf(card.address) }
     var japaneseAddress by remember(card.id) { mutableStateOf(card.japaneseAddress) }
     var notes by remember(card.id) { mutableStateOf(card.notes) }
+    var linkedin by remember(card.id) { mutableStateOf(card.linkedin) }
     var isFavorite by remember(card.id) { mutableStateOf(card.isFavorite) }
 
+    val isLinkedInInvalid = linkedin.isNotBlank() && !isValidLinkedInInput(linkedin)
     val fieldColors = navyTealFieldColors()
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MeishiReaderColors.CardSurface,
-        shape = CardShape,
-        title = {
-            Column {
-                Text(
-                    text = uiText(lang, "Review & Edit Card", "名刺データの確認・編集"),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = MeishiReaderColors.NavyPrimary
-                )
-                Text(
-                    text = uiText(lang, "Verify fields before syncing to destination", "同期する前に項目を確認してください"),
-                    fontSize = 12.sp,
-                    color = MeishiReaderColors.TealDark
-                )
-            }
-        },
-        text = {
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MeishiReaderColors.CardSurface
+        ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxSize()
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = uiText(lang, "Mark as Favourite", "お気に入りに追加"),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MeishiReaderColors.NavyPrimary
-                    )
-                    IconButton(onClick = { isFavorite = !isFavorite }) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = "Favourite",
-                            tint = if (isFavorite) Color(0xFFFFB300) else MeishiReaderColors.TextSecondary,
-                            modifier = Modifier.size(24.dp)
+                    TextButton(onClick = onDismiss) {
+                        Text(uiText(lang, "Cancel", "キャンセル"), color = MeishiReaderColors.TextSecondary)
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = uiText(lang, "Review & Edit Card", "名刺データの確認・編集"),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = MeishiReaderColors.NavyPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Text(
+                            text = uiText(lang, "Verify fields before syncing to destination", "同期する前に項目を確認してください"),
+                            fontSize = 12.sp,
+                            color = MeishiReaderColors.TealDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            onSave(
+                                card.copy(
+                                    fullName = fullName.trim(),
+                                    phoneticName = phoneticName.trim(),
+                                    company = company.trim(),
+                                    department = department.trim(),
+                                    jobTitle = jobTitle.trim(),
+                                    email = email.trim(),
+                                    mobilePhone = mobilePhone.trim(),
+                                    workPhone = workPhone.trim(),
+                                    fax = fax.trim(),
+                                    website = website.trim(),
+                                    linkedin = linkedin.trim(),
+                                    address = address.trim(),
+                                    japaneseAddress = japaneseAddress.trim(),
+                                    notes = notes.trim(),
+                                    isFavorite = isFavorite
+                                )
+                            )
+                        },
+                        enabled = !isLinkedInInvalid,
+                        colors = navyButtonColors(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(uiText(lang, "Save", "保存"), fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 HorizontalDivider(color = MeishiReaderColors.BorderOutline)
-                Text("IDENTITY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
-                OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text(uiText(lang, "Full Name", "氏名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = phoneticName, onValueChange = { phoneticName = it }, label = { Text(uiText(lang, "Phonetic Name", "フリガナ")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
 
-                Text("ROLE & ORGANIZATION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
-                OutlinedTextField(value = company, onValueChange = { company = it }, label = { Text(uiText(lang, "Company", "会社名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = department, onValueChange = { department = it }, label = { Text(uiText(lang, "Department", "部署")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = jobTitle, onValueChange = { jobTitle = it }, label = { Text(uiText(lang, "Job Title", "役職")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-
-                Text("CONTACT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
-                OutlinedTextField(value = email, onValueChange = { email = it.trim() }, label = { Text(uiText(lang, "Email", "メール")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = mobilePhone, onValueChange = { mobilePhone = it }, label = { Text(uiText(lang, "Mobile Phone", "携帯番号")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = workPhone, onValueChange = { workPhone = it }, label = { Text(uiText(lang, "Work Phone", "勤務先電話")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = fax, onValueChange = { fax = it }, label = { Text(uiText(lang, "Fax", "FAX")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = website, onValueChange = { website = it.trim() }, label = { Text(uiText(lang, "Website", "Webサイト")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-
-                Text("ADDRESS & NOTES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(uiText(lang, "Address", "住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = japaneseAddress, onValueChange = { japaneseAddress = it }, label = { Text(uiText(lang, "Japanese Address", "日本語住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(uiText(lang, "Notes", "メモ")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(uiText(lang, "Cancel", "キャンセル"), color = MeishiReaderColors.TextSecondary)
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        card.copy(
-                            fullName = fullName.trim(),
-                            phoneticName = phoneticName.trim(),
-                            company = company.trim(),
-                            department = department.trim(),
-                            jobTitle = jobTitle.trim(),
-                            email = email.trim(),
-                            mobilePhone = mobilePhone.trim(),
-                            workPhone = workPhone.trim(),
-                            fax = fax.trim(),
-                            website = website.trim(),
-                            address = address.trim(),
-                            japaneseAddress = japaneseAddress.trim(),
-                            notes = notes.trim(),
-                            isFavorite = isFavorite
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = uiText(lang, "Mark as Favourite", "お気に入りに追加"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MeishiReaderColors.NavyPrimary
                         )
+                        IconButton(onClick = { isFavorite = !isFavorite }) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = "Favourite",
+                                tint = if (isFavorite) Color(0xFFFFB300) else MeishiReaderColors.TextSecondary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MeishiReaderColors.BorderOutline)
+                    Text("IDENTITY", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
+                    OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text(uiText(lang, "Full Name", "氏名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phoneticName, onValueChange = { phoneticName = it }, label = { Text(uiText(lang, "Phonetic Name", "フリガナ")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+
+                    Text("ROLE & ORGANIZATION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
+                    OutlinedTextField(value = company, onValueChange = { company = it }, label = { Text(uiText(lang, "Company", "会社名")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = department, onValueChange = { department = it }, label = { Text(uiText(lang, "Department", "部署")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = jobTitle, onValueChange = { jobTitle = it }, label = { Text(uiText(lang, "Job Title", "役職")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+
+                    Text("CONTACT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
+                    OutlinedTextField(value = email, onValueChange = { email = it.trim() }, label = { Text(uiText(lang, "Email", "メール")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = mobilePhone, onValueChange = { mobilePhone = it }, label = { Text(uiText(lang, "Mobile Phone", "携帯番号")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = workPhone, onValueChange = { workPhone = it }, label = { Text(uiText(lang, "Work Phone", "勤務先電話")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = fax, onValueChange = { fax = it }, label = { Text(uiText(lang, "Fax", "FAX")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = website, onValueChange = { website = it.trim() }, label = { Text(uiText(lang, "Website", "Webサイト")) }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    val isLinkedInInvalid = linkedin.isNotBlank() && !isValidLinkedInInput(linkedin)
+                    OutlinedTextField(
+                        value = linkedin,
+                        onValueChange = { linkedin = it },
+                        label = { Text("LinkedIn") },
+                        isError = isLinkedInInvalid,
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                },
-                colors = navyButtonColors(),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text(uiText(lang, "Save", "保存"), fontWeight = FontWeight.SemiBold)
+                    if (isLinkedInInvalid) {
+                        Text(
+                            text = stringResource(id = R.string.linkedin_invalid_error),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    Text("ADDRESS & NOTES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MeishiReaderColors.TealDark)
+                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text(uiText(lang, "Address", "住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = japaneseAddress, onValueChange = { japaneseAddress = it }, label = { Text(uiText(lang, "Japanese Address", "日本語住所")) }, maxLines = 3, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text(uiText(lang, "Notes / Reference", "メモ / 備考")) },
+                        placeholder = { Text(uiText(lang, "Where did you get this card? e.g. event, meeting", "この名刺をどこで受け取りましたか？ 例: イベント、打ち合わせ")) },
+                        maxLines = 3,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1958,12 +2396,16 @@ fun SettingsScreen(
     currentProviderApiKey: String,
     keyForProvider: (CardAiProvider) -> String = { currentProviderApiKey },
     twoSidedMode: Boolean,
+    nfcSharingMode: Boolean = false,
+    nfcHardwareAvailable: Boolean = true,
+    nfcAdapterEnabled: Boolean = true,
     isPermissionDenied: Boolean = false,
     onRequestJoinPro: (String) -> Unit,
     onImportContactsClick: () -> Unit,
     onToggleTwoSided: (Boolean) -> Unit,
+    onToggleNfcSharing: (Boolean) -> Unit = {},
     onRefreshAccounts: () -> Unit,
-    onSaveSettings: (CardAiProvider, String, String) -> Unit,
+    onSaveSettings: (CardAiProvider, String, String, String?) -> Unit,
     activity: Activity
 ) {
     val phoneDefaultLabel = uiText(lang, "Phone Contacts (Default)", "端末の連絡先（デフォルト）")
@@ -1990,20 +2432,21 @@ fun SettingsScreen(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val accountName = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            val accountType = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE)
             if (!accountName.isNullOrBlank()) {
                 gmailInput = accountName
                 if (accountName !in localAvailableAccounts) {
                     localAvailableAccounts = (localAvailableAccounts + accountName).distinct()
                 }
-                onSaveSettings(providerInput, keyInput, accountName)
+                onSaveSettings(providerInput, keyInput, accountName, accountType)
                 showSavedNote = true
             }
         }
     }
 
-    fun triggerSave(p: CardAiProvider, k: String, g: String) {
+    fun triggerSave(p: CardAiProvider, k: String, g: String, t: String? = null) {
         val resolvedGmail = if (g == phoneDefaultLabel) "" else g
-        onSaveSettings(p, k, resolvedGmail)
+        onSaveSettings(p, k, resolvedGmail, t)
         showSavedNote = true
     }
 
@@ -2034,6 +2477,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -2076,9 +2520,9 @@ fun SettingsScreen(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = if (isPro) {
-                                uiText(lang, "Pro Status Active • All Features Unlocked", "Pro版有効 • 全機能が解放されています")
+                                uiText(lang, "Pro active", "Pro有効")
                             } else {
-                                uiText(lang, "Free Tier • Upgrade to unlock Pro features", "フリー版 • アップグレードして全機能を解放")
+                                uiText(lang, "Free version", "無料版")
                             },
                             fontSize = 12.sp,
                             color = if (isPro) MeishiReaderColors.TealPrimary else MeishiReaderColors.TextSecondary
@@ -2093,7 +2537,7 @@ fun SettingsScreen(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                text = "Upgrade",
+                                text = uiText(lang, "Upgrade", "アップグレード"),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -2177,11 +2621,7 @@ fun SettingsScreen(
                 )
 
                 Text(
-                    text = when (providerInput) {
-                        CardAiProvider.GEMINI -> uiText(lang, "Powered by Gemini ($GEMINI_MODEL_NAME). Free API key available in Google AI Studio.", "Gemini ($GEMINI_MODEL_NAME) を使用します。Google AI Studioで無料キーを取得できます。")
-                        CardAiProvider.OPENAI -> uiText(lang, "Powered by OpenAI ($OPENAI_MODEL_NAME) vision model.", "OpenAI ($OPENAI_MODEL_NAME) ビジョンモデルを使用します。")
-                        CardAiProvider.CLAUDE -> uiText(lang, "Powered by Anthropic ($CLAUDE_MODEL_NAME) vision model.", "Anthropic ($CLAUDE_MODEL_NAME) ビジョンモデルを使用します。")
-                    },
+                    text = uiText(lang, "Optional. Improves accuracy.", "任意。精度が向上します。"),
                     fontSize = 11.sp,
                     color = MeishiReaderColors.TextSecondary
                 )
@@ -2199,7 +2639,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = uiText(lang, "Google Contacts Sync", "Google連絡先同期"),
+                    text = uiText(lang, "Contacts Sync", "連絡先の同期"),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = MeishiReaderColors.NavyPrimary
@@ -2211,7 +2651,7 @@ fun SettingsScreen(
                         if (isPro) {
                             accountMenuExpanded = !accountMenuExpanded
                         } else {
-                            onRequestJoinPro("Google Contacts Sync")
+                            onRequestJoinPro("Contacts Sync")
                         }
                     }
                 ) {
@@ -2258,18 +2698,25 @@ fun SettingsScreen(
                 }
 
                 MeishiSecondaryButton(
-                    text = stringResource(id = R.string.settings_choose_google_account),
+                    text = stringResource(id = R.string.settings_choose_account),
                     onClick = {
                         if (!isPro) {
-                            onRequestJoinPro("Google Contacts Sync")
+                            onRequestJoinPro("Contacts Sync")
                         } else {
+                            val contactTypes = ContactsSyncHelper.getContactSyncAccountTypes().toTypedArray()
                             val intent = AccountManager.newChooseAccountIntent(
-                                null, null, arrayOf("com.google"), null, null, null, null
+                                null,
+                                null,
+                                if (contactTypes.isNotEmpty()) contactTypes else arrayOf("com.google"),
+                                null,
+                                null,
+                                null,
+                                null
                             )
                             try {
                                 accountPickerLauncher.launch(intent)
                             } catch (_: Exception) {
-                                Toast.makeText(activity, "Account picker unavailable", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(activity, uiText(lang, "Account picker unavailable", "アカウント選択を利用できません"), Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -2277,18 +2724,16 @@ fun SettingsScreen(
                 )
 
                 MeishiSecondaryButton(
-                    text = stringResource(id = R.string.settings_add_google_account),
+                    text = stringResource(id = R.string.settings_add_account),
                     onClick = {
                         if (!isPro) {
-                            onRequestJoinPro("Google Contacts Sync")
+                            onRequestJoinPro("Contacts Sync")
                         } else {
-                            val intent = Intent(Settings.ACTION_ADD_ACCOUNT).apply {
-                                putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
-                            }
+                            val intent = Intent(Settings.ACTION_ADD_ACCOUNT)
                             try {
                                 activity.startActivity(intent)
                             } catch (_: Exception) {
-                                Toast.makeText(activity, "Add account settings unavailable", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(activity, uiText(lang, "Add account settings unavailable", "アカウント追加の設定を開けません"), Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -2310,7 +2755,7 @@ fun SettingsScreen(
                             if (isPro) {
                                 onRefreshAccounts()
                             } else {
-                                onRequestJoinPro("Google Contacts Sync")
+                                onRequestJoinPro("Contacts Sync")
                             }
                         }
                     ) {
@@ -2361,11 +2806,6 @@ fun SettingsScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MeishiReaderColors.NavyPrimary
                         )
-                        Text(
-                            text = uiText(lang, "Capture both front and back sides", "表面と裏面の両方を撮影して結合"),
-                            fontSize = 11.sp,
-                            color = MeishiReaderColors.TextSecondary
-                        )
                     }
                     Switch(
                         checked = twoSidedMode,
@@ -2375,6 +2815,84 @@ fun SettingsScreen(
                             checkedTrackColor = MeishiReaderColors.TealPrimary
                         )
                     )
+                }
+
+                HorizontalDivider(color = MeishiReaderColors.BorderOutline)
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(id = R.string.settings_nfc_share_title),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MeishiReaderColors.NavyPrimary
+                            )
+                            Text(
+                                text = stringResource(id = R.string.settings_nfc_share_subtitle),
+                                fontSize = 11.sp,
+                                color = MeishiReaderColors.TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = isPro && nfcSharingMode && nfcHardwareAvailable,
+                            enabled = nfcHardwareAvailable,
+                            onCheckedChange = { enabled ->
+                                if (!isPro) {
+                                    onRequestJoinPro(uiText(lang, "NFC Sharing", "NFCタッチで名刺を共有"))
+                                } else {
+                                    onToggleNfcSharing(enabled)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = MeishiReaderColors.TealPrimary
+                            )
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(id = R.string.settings_nfc_privacy_note),
+                        fontSize = 11.sp,
+                        color = MeishiReaderColors.TextSecondary
+                    )
+
+                    if (!nfcHardwareAvailable) {
+                        Text(
+                            text = stringResource(id = R.string.nfc_state_no_hardware),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (!nfcAdapterEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.nfc_state_off),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        activity.startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
+                                    } catch (_: Exception) {}
+                                }
+                            ) {
+                                Text(stringResource(id = R.string.nfc_open_settings), fontSize = 11.sp)
+                            }
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = MeishiReaderColors.BorderOutline)
@@ -2390,11 +2908,6 @@ fun SettingsScreen(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MeishiReaderColors.NavyPrimary
-                        )
-                        Text(
-                            text = uiText(lang, "Bulk import from vCard or CSV files", "vCardまたはCSVファイルから一括インポート"),
-                            fontSize = 11.sp,
-                            color = MeishiReaderColors.TextSecondary
                         )
                     }
                     IconButton(onClick = onImportContactsClick) {
@@ -2471,91 +2984,20 @@ fun SettingsScreen(
                 }
             }
         }
+
+        Text(
+            text = formatBuildLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.BUILD_TIME),
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp)
+        )
     }
 }
 
-@Composable
-fun BatchPreviewDialog(
-    uris: List<Uri>,
-    onDismiss: () -> Unit,
-    onRemoveUri: (Uri) -> Unit,
-    onStartProcessing: (List<Uri>) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MeishiReaderColors.CardSurface,
-        shape = CardShape,
-        title = {
-            Column {
-                Text("Batch Scan Preview", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("${uris.size} images selected (Support 50+ cards)", fontSize = 12.sp, color = MeishiReaderColors.TealDark)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(350.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(uris, key = { it.toString() }) { uri ->
-                        Box(
-                            modifier = Modifier
-                                .size(90.dp)
-                                .background(MeishiReaderColors.SubtleSurface, RoundedCornerShape(8.dp))
-                                .border(1.dp, MeishiReaderColors.BorderOutline, RoundedCornerShape(8.dp))
-                        ) {
-                            val context = LocalContext.current
-                            val bitmap = remember(uri) {
-                                runCatching {
-                                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                                }.getOrNull()
-                            }
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap.asImageBitmap(),
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            IconButton(
-                                onClick = { onRemoveUri(uri) },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(24.dp)
-                                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(14.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onStartProcessing(uris) },
-                colors = tealButtonColors(),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("Start Processing (${uris.size})")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
-}
+
 
 @Composable
 fun BatchReviewScreen(
@@ -2913,7 +3355,8 @@ fun OcrBenchmarkDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(420.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
@@ -2980,4 +3423,277 @@ fun OcrBenchmarkDialog(
             }
         }
     )
+}
+
+@Composable
+fun NfcWriteDialog(
+    lang: String,
+    profile: UserProfile,
+    activity: Activity,
+    onDismiss: () -> Unit
+) {
+    var includeName by remember { mutableStateOf(true) }
+    var includeOrg by remember { mutableStateOf(true) }
+    var includeTitle by remember { mutableStateOf(true) }
+    var includePhone by remember { mutableStateOf(true) }
+    var includeEmail by remember { mutableStateOf(true) }
+    var includeWebsite by remember { mutableStateOf(true) }
+    var includeAddress by remember { mutableStateOf(true) }
+
+    val activeDraft = remember(
+        profile, includeName, includeOrg, includeTitle, includePhone, includeEmail, includeWebsite, includeAddress
+    ) {
+        UserProfile(
+            fullName = if (includeName) profile.fullName else "",
+            company = if (includeOrg) profile.company else "",
+            department = if (includeOrg) profile.department else "",
+            jobTitle = if (includeTitle) profile.jobTitle else "",
+            phone = if (includePhone) profile.phone else "",
+            mobile = if (includePhone) profile.mobile else "",
+            email = if (includeEmail) profile.email else "",
+            website = if (includeWebsite) profile.website else "",
+            address = if (includeAddress) profile.address else ""
+        )
+    }
+
+    val vCardText = remember(activeDraft) { activeDraft.toVCard() }
+    val requiredBytes = remember(vCardText) { NfcUtils.calculateVCardMessageSize(vCardText) }
+
+    var nfcState by remember { mutableStateOf<NfcWriteResult>(NfcWriteResult.Success) }
+    var isWritingActive by remember { mutableStateOf(false) }
+    var tagMaxBytes by remember { mutableStateOf(504) }
+    var pendingTagForOverwrite by remember { mutableStateOf<Tag?>(null) }
+
+    val nfcWriter = remember(activity) { NfcTagWriter(activity.applicationContext) }
+
+    androidx.compose.runtime.DisposableEffect(isWritingActive) {
+        if (isWritingActive) {
+            nfcWriter.enableReaderMode(activity) { discoveredTag ->
+                val tagNdef = Ndef.get(discoveredTag)
+                if (tagNdef != null) {
+                    tagMaxBytes = tagNdef.maxSize
+                }
+                val res = nfcWriter.writeVCardToTag(discoveredTag, vCardText, userConfirmedOverwrite = false)
+                if (res is NfcWriteResult.OverwriteNeedsConfirm) {
+                    pendingTagForOverwrite = discoveredTag
+                }
+                nfcState = res
+            }
+        }
+        onDispose {
+            nfcWriter.disableReaderMode(activity)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            isWritingActive = false
+            onDismiss()
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = CardShape,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Nfc,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    text = stringResource(id = R.string.nfc_dialog_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(id = R.string.nfc_warning_text),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = uiText(lang, "Message Size:", "データ容量:"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(id = R.string.nfc_size_meter, requiredBytes, tagMaxBytes),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (requiredBytes > tagMaxBytes) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                    )
+                }
+
+                Text(
+                    text = uiText(lang, "Fields to Write:", "書き込む項目:"),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                if (profile.fullName.isNotBlank()) {
+                    NfcFieldSwitchRow(label = uiText(lang, "Full Name", "氏名"), checked = includeName, onCheckedChange = { includeName = it })
+                }
+                if (profile.company.isNotBlank() || profile.department.isNotBlank()) {
+                    NfcFieldSwitchRow(label = uiText(lang, "Company & Dept", "会社・部署名"), checked = includeOrg, onCheckedChange = { includeOrg = it })
+                }
+                if (profile.jobTitle.isNotBlank()) {
+                    NfcFieldSwitchRow(label = uiText(lang, "Job Title", "役職"), checked = includeTitle, onCheckedChange = { includeTitle = it })
+                }
+                if (profile.mobile.isNotBlank() || profile.phone.isNotBlank()) {
+                    NfcFieldSwitchRow(label = uiText(lang, "Phone Numbers", "電話番号"), checked = includePhone, onCheckedChange = { includePhone = it })
+                }
+                if (profile.email.isNotBlank()) {
+                    NfcFieldSwitchRow(label = uiText(lang, "Email Address", "メールアドレス"), checked = includeEmail, onCheckedChange = { includeEmail = it })
+                }
+                if (profile.website.isNotBlank()) {
+                    NfcFieldSwitchRow(label = uiText(lang, "Website", "Webサイト"), checked = includeWebsite, onCheckedChange = { includeWebsite = it })
+                }
+                if (profile.address.isNotBlank()) {
+                    NfcFieldSwitchRow(label = uiText(lang, "Address", "住所"), checked = includeAddress, onCheckedChange = { includeAddress = it })
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                when (nfcState) {
+                    is NfcWriteResult.Success -> {
+                        if (isWritingActive) {
+                            Text(
+                                text = stringResource(id = R.string.nfc_state_ready),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(id = R.string.nfc_state_success),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    is NfcWriteResult.NfcDisabled -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(text = stringResource(id = R.string.nfc_state_off), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        activity.startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
+                                    } catch (_: Exception) {}
+                                }
+                            ) {
+                                Text(stringResource(id = R.string.nfc_open_settings))
+                            }
+                        }
+                    }
+                    is NfcWriteResult.NfcUnavailable -> {
+                        Text(text = stringResource(id = R.string.nfc_state_no_hardware), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    is NfcWriteResult.TagReadOnly -> {
+                        Text(text = stringResource(id = R.string.nfc_state_readonly), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    is NfcWriteResult.TooSmall -> {
+                        val ts = nfcState as NfcWriteResult.TooSmall
+                        Text(text = stringResource(id = R.string.nfc_state_too_small, ts.maxBytes, ts.requiredBytes), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    is NfcWriteResult.OverwriteNeedsConfirm -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(text = stringResource(id = R.string.nfc_state_confirm_overwrite), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                            Button(
+                                onClick = {
+                                    pendingTagForOverwrite?.let { tag ->
+                                        nfcState = nfcWriter.writeVCardToTag(tag, vCardText, userConfirmedOverwrite = true)
+                                    }
+                                }
+                            ) {
+                                Text(stringResource(id = R.string.nfc_confirm_overwrite))
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(text = stringResource(id = R.string.nfc_state_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val state = nfcWriter.checkNfcState()
+                    nfcState = state
+                    if (state == NfcWriteResult.Success) {
+                        isWritingActive = true
+                    }
+                },
+                colors = tealButtonColors()
+            ) {
+                Text(if (isWritingActive) uiText(lang, "Scanning...", "スキャン中...") else uiText(lang, "Write", "書き込み"))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    isWritingActive = false
+                    onDismiss()
+                }
+            ) {
+                Text(stringResource(id = R.string.pro_dialog_close))
+            }
+        }
+    )
+}
+
+@Composable
+fun NfcFieldSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
 }

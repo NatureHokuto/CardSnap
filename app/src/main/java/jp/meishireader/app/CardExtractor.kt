@@ -29,6 +29,59 @@ import java.net.URL
 import java.util.UUID
 import kotlin.math.abs
 
+fun getHeaderBadgeText(isPro: Boolean, isOnlyDebugPro: Boolean): String? {
+    if (!isPro) return null
+    return if (isOnlyDebugPro) "DEBUG PRO" else "PRO"
+}
+
+fun formatBuildLabel(versionName: String, versionCode: Int, buildTime: String = ""): String {
+    val cleanVersion = versionName.ifBlank { "1.0" }
+    return if (buildTime.isNotBlank()) {
+        "Build $cleanVersion ($versionCode) - $buildTime"
+    } else {
+        "Build $cleanVersion ($versionCode)"
+    }
+}
+
+fun formatExtractionMethodLabel(rawMethod: String, lang: String = "en"): String {
+    if (rawMethod.isBlank()) return ""
+    val lower = rawMethod.lowercase()
+
+    return when {
+        lower.contains("offline") || lower.contains("paddle") || lower.contains("failed") -> {
+            if (lower.contains("2-sided")) {
+                uiText(lang, "Offline OCR (2-Sided)", "オフラインOCR（両面）")
+            } else {
+                uiText(lang, "Offline OCR", "オフラインOCR")
+            }
+        }
+        lower.contains("gemini") -> {
+            if (lower.contains("2-sided")) {
+                uiText(lang, "Gemini AI (2-Sided)", "Gemini AI（両面）")
+            } else {
+                uiText(lang, "Gemini AI", "Gemini AI")
+            }
+        }
+        lower.contains("openai") || lower.contains("chatgpt") -> {
+            if (lower.contains("2-sided")) {
+                uiText(lang, "OpenAI (2-Sided)", "OpenAI（両面）")
+            } else {
+                uiText(lang, "OpenAI", "OpenAI")
+            }
+        }
+        lower.contains("claude") -> {
+            if (lower.contains("2-sided")) {
+                uiText(lang, "Claude AI (2-Sided)", "Claude AI（両面）")
+            } else {
+                uiText(lang, "Claude AI", "Claude AI")
+            }
+        }
+        lower.contains("manual") -> uiText(lang, "Manual Entry", "手動入力")
+        lower.contains("qr") -> uiText(lang, "QR Code", "QRコード")
+        else -> rawMethod
+    }
+}
+
 object CardExtractor {
 
     private const val TAG = "MeishiReaderOcr"
@@ -734,6 +787,7 @@ object CardExtractor {
             fax = parsed.fax,
             email = parsed.email,
             website = parsed.website,
+            linkedin = parsed.linkedin,
             address = parsed.address,
             notes = notesBuilder.toString().trim(),
             imagePath = frontPath,
