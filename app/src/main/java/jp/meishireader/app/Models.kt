@@ -27,7 +27,8 @@ data class ScannedCard(
     val scannedAt: Long = System.currentTimeMillis(),
     @Transient val rawOcrLines: List<String> = emptyList(),
     val isFavorite: Boolean = false,
-    val fieldConfidence: Map<String, Float?> = emptyMap()
+    val fieldConfidence: Map<String, Float?> = emptyMap(),
+    val isSynced: Boolean = false
 )
 
 data class UserProfile(
