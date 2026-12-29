@@ -28,7 +28,7 @@
     <string name="settings_contacts_permission_denied">Contacts permission denied. Allow permission to discover Google accounts.</string>
     <string name="settings_nfc_share_title">Share vCard by NFC</string>
     <string name="settings_nfc_share_subtitle"></string>
-    <string name="settings_nfc_privacy_note">Anyone who holds an NFC phone to yours while it is unlocked can receive the profile in My QR.</string>
+    <string name="settings_nfc_privacy_note">Switch on to share by NFC. Works only while unlocked.</string>
     <string name="nfc_write_button">Write to NFC Tag</string>
     <string name="nfc_dialog_title">Write Card to NFC Tag</string>
     <string name="nfc_warning_text">Anyone who holds this tag can read it, and anyone with an NFC app can overwrite it. Do not write anything you do not want to share.</string>

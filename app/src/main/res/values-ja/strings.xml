@@ -28,7 +28,7 @@
     <string name="settings_contacts_permission_denied">連絡先パーミッションが拒否されました。同期アカウントを検出するには許可してください。</string>
     <string name="settings_nfc_share_title">NFCでvCardを共有</string>
     <string name="settings_nfc_share_subtitle"></string>
-    <string name="settings_nfc_privacy_note">スマホのロック解除中にNFC端末をかざすと、マイQRのプロフィールが受信されます。</string>
+    <string name="settings_nfc_privacy_note">オンにするとNFCで共有できます。ロック解除中のみ有効です。</string>
     <string name="nfc_write_button">NFCタグに書き込み</string>
     <string name="nfc_dialog_title">NFCタグに名刺を書き込み</string>
     <string name="nfc_warning_text">このタグを持つ人は誰でも読み取ることができ、NFCアプリを持つ人は誰でも上書きできます。共有したくない情報は書き込まないでください。</string>

@@ -367,7 +367,7 @@ fun ActionTile(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!badgeText.isNullOrBlank() && badgeText != "Required" && badgeText != "必須" && badgeText != "Optional" && badgeText != "任意") {
+                if (badgeText == "PRO") {
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = badgeText,
@@ -377,6 +377,18 @@ fun ActionTile(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+            }
+            if (!badgeText.isNullOrBlank() && badgeText != "Required" && badgeText != "必須" && badgeText != "Optional" && badgeText != "任意" && badgeText != "PRO") {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

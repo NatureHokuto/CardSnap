@@ -248,10 +248,11 @@ fun MeishiReaderApp(
         }
     }
     val stagedCards = viewModel.stagedCards
+    val queueCards = unsyncedCards(stagedCards)
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var userProfile by remember { mutableStateOf(storage.getUserProfile()) }
-    var twoSidedMode by remember { mutableStateOf(isPro && storage.twoSidedMode) }
+    var twoSidedMode by remember { mutableStateOf(true) }
     var nfcSharingState by remember { mutableStateOf(storage.isNfcSharingEnabled) }
     var selectedProvider by remember {
         mutableStateOf(if (isPro) storage.aiProvider else CardAiProvider.GEMINI)
@@ -522,7 +523,7 @@ fun MeishiReaderApp(
                 accountType = storage.targetAccountType
             )
             val syncedSet = syncedIds.toSet()
-            val remaining = stagedCards.filterNot { it.id in syncedSet }
+            val remaining = markCardsSynced(stagedCards, syncedSet)
             updateCards(remaining)
             val targetLabel = effectiveGmail.ifBlank {
                 uiText(activeLanguage, "Phone Contacts", "端末の連絡先")
@@ -554,7 +555,7 @@ fun MeishiReaderApp(
             if (single != null) {
                 scope.launch { runSyncForCards(listOf(single), singleCardId = single.id) }
             } else if (bulk) {
-                scope.launch { runSyncForCards(stagedCards) }
+                scope.launch { runSyncForCards(queueCards) }
             }
         } else {
             contactsPermissionDenied = true
@@ -588,7 +589,7 @@ fun MeishiReaderApp(
     }
 
     fun triggerBulkSync() {
-        if (stagedCards.isEmpty()) return
+        if (queueCards.isEmpty()) return
         if (!hasContactsPermissions()) {
             pendingSyncAfterPermission = true
             contactsPermissionLauncher.launch(
@@ -596,7 +597,7 @@ fun MeishiReaderApp(
             )
             return
         }
-        scope.launch { runSyncForCards(stagedCards) }
+        scope.launch { runSyncForCards(queueCards) }
     }
 
     LaunchedEffect(Unit) {
@@ -805,12 +806,12 @@ fun MeishiReaderApp(
                     icon = {
                         BadgedBox(
                             badge = {
-                                if (stagedCards.isNotEmpty()) {
+                                if (queueCards.isNotEmpty()) {
                                     Badge(
                                         containerColor = MaterialTheme.colorScheme.secondary,
                                         contentColor = Color.White
                                     ) {
-                                        Text("${stagedCards.size}")
+                                        Text("${queueCards.size}")
                                     }
                                 }
                             }
@@ -897,7 +898,7 @@ fun MeishiReaderApp(
                 0 -> QueueScreen(
                     lang = activeLanguage,
                     isPro = isPro,
-                    cards = stagedCards,
+                    cards = queueCards,
                     twoSidedMode = isPro && twoSidedMode,
                     frontUri = pendingFrontUri,
                     backUri = if (isPro) pendingBackUri else null,
@@ -941,12 +942,12 @@ fun MeishiReaderApp(
                         updateCards(stagedCards.filterNot { it.id == cardToDelete.id })
                     },
                     onClearAll = {
-                        stagedCards.forEach { c ->
+                        queueCards.forEach { c ->
                             listOf(c.imagePath, c.backImagePath)
                                 .filter { it.isNotBlank() }
                                 .forEach { path -> runCatching { File(path).delete() } }
                         }
-                        updateCards(emptyList())
+                        updateCards(cardsAfterClearQueue(stagedCards))
                     },
                     onRetryCard = { card -> retryFailedCard(card) }
                 )
@@ -1889,7 +1890,9 @@ fun MyQrCardScreen(
                 label = {
                     Text(
                         text = uiText(lang, "Default", "デフォルト"),
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
@@ -1921,7 +1924,9 @@ fun MyQrCardScreen(
                 label = {
                     Text(
                         text = uiText(lang, "Business", "ビジネス"),
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
@@ -2267,7 +2272,7 @@ fun EditCardDialog(
             color = MeishiReaderColors.CardSurface
         ) {
             Column(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().imePadding()
             ) {
                 Row(
                     modifier = Modifier
@@ -2277,9 +2282,7 @@ fun EditCardDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(uiText(lang, "Cancel", "キャンセル"), color = MeishiReaderColors.TextSecondary)
-                    }
+                    
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2304,34 +2307,7 @@ fun EditCardDialog(
                         )
                     }
 
-                    Button(
-                        onClick = {
-                            onSave(
-                                card.copy(
-                                    fullName = fullName.trim(),
-                                    phoneticName = phoneticName.trim(),
-                                    company = company.trim(),
-                                    department = department.trim(),
-                                    jobTitle = jobTitle.trim(),
-                                    email = email.trim(),
-                                    mobilePhone = mobilePhone.trim(),
-                                    workPhone = workPhone.trim(),
-                                    fax = fax.trim(),
-                                    website = website.trim(),
-                                    linkedin = linkedin.trim(),
-                                    address = address.trim(),
-                                    japaneseAddress = japaneseAddress.trim(),
-                                    notes = notes.trim(),
-                                    isFavorite = isFavorite
-                                )
-                            )
-                        },
-                        enabled = !isLinkedInInvalid,
-                        colors = navyButtonColors(),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(uiText(lang, "Save", "保存"), fontWeight = FontWeight.SemiBold)
-                    }
+                    
                 }
 
                 HorizontalDivider(color = MeishiReaderColors.BorderOutline)
@@ -2341,8 +2317,6 @@ fun EditCardDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .imePadding()
-                        .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -2413,6 +2387,50 @@ fun EditCardDialog(
                         colors = fieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+
+                HorizontalDivider(color = MeishiReaderColors.BorderOutline)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(uiText(lang, "Cancel", "キャンセル"), color = MeishiReaderColors.TextSecondary)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            onSave(
+                                card.copy(
+                                    fullName = fullName.trim(),
+                                    phoneticName = phoneticName.trim(),
+                                    company = company.trim(),
+                                    department = department.trim(),
+                                    jobTitle = jobTitle.trim(),
+                                    email = email.trim(),
+                                    mobilePhone = mobilePhone.trim(),
+                                    workPhone = workPhone.trim(),
+                                    fax = fax.trim(),
+                                    website = website.trim(),
+                                    linkedin = linkedin.trim(),
+                                    address = address.trim(),
+                                    japaneseAddress = japaneseAddress.trim(),
+                                    notes = notes.trim(),
+                                    isFavorite = isFavorite
+                                )
+                            )
+                        },
+                        enabled = !isLinkedInInvalid,
+                        colors = navyButtonColors(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(uiText(lang, "Save", "保存"), fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -2840,109 +2858,6 @@ fun SettingsScreen(
                     fontWeight = FontWeight.Bold,
                     color = MeishiReaderColors.NavyPrimary
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = uiText(lang, "Two-Sided Card Scanning", "名刺の両面スキャン"),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MeishiReaderColors.NavyPrimary
-                        )
-                    }
-                    Switch(
-                        checked = twoSidedMode,
-                        onCheckedChange = { onToggleTwoSided(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = MeishiReaderColors.TealPrimary
-                        )
-                    )
-                }
-
-                HorizontalDivider(color = MeishiReaderColors.BorderOutline)
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(id = R.string.settings_nfc_share_title),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MeishiReaderColors.NavyPrimary
-                            )
-                            Text(
-                                text = stringResource(id = R.string.settings_nfc_share_subtitle),
-                                fontSize = 11.sp,
-                                color = MeishiReaderColors.TextSecondary
-                            )
-                        }
-                        Switch(
-                            checked = isPro && nfcSharingMode && nfcHardwareAvailable,
-                            enabled = nfcHardwareAvailable,
-                            onCheckedChange = { enabled ->
-                                if (!isPro) {
-                                    onRequestJoinPro(uiText(lang, "NFC Sharing", "NFCタッチで名刺を共有"))
-                                } else {
-                                    onToggleNfcSharing(enabled)
-                                }
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = MeishiReaderColors.TealPrimary
-                            )
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(id = R.string.settings_nfc_privacy_note),
-                        fontSize = 11.sp,
-                        color = MeishiReaderColors.TextSecondary
-                    )
-
-                    if (!nfcHardwareAvailable) {
-                        Text(
-                            text = stringResource(id = R.string.nfc_state_no_hardware),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    } else if (!nfcAdapterEnabled) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.nfc_state_off),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    try {
-                                        activity.startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
-                                    } catch (_: Exception) {}
-                                }
-                            ) {
-                                Text(stringResource(id = R.string.nfc_open_settings), fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = MeishiReaderColors.BorderOutline)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
