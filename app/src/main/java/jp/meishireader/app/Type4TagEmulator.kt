@@ -55,7 +55,7 @@ class Type4TagEmulator {
             header + typeBytes + vCardBytes
         } else {
             val header = byteArrayOf(
-                0x92.toByte(), // MB=1, ME=1, CF=0, SR=0, IL=0, TNF=2 (MIME)
+                0xC2.toByte(), // MB=1, ME=1, CF=0, SR=0, IL=0, TNF=2 (MIME)
                 typeBytes.size.toByte(),
                 ((payloadLen shr 24) and 0xFF).toByte(),
                 ((payloadLen shr 16) and 0xFF).toByte(),

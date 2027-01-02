@@ -93,6 +93,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.AlertDialog
@@ -816,12 +818,33 @@ fun MeishiReaderApp(
                                 }
                             }
                         ) {
-                            Icon(Icons.Outlined.Style, contentDescription = null)
+                            Icon(Icons.Outlined.CameraAlt, contentDescription = null)
                         }
                     },
                     label = {
                         Text(
                             text = uiText(activeLanguage, "Scan", "スキャン"),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.70f),
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    alwaysShowLabel = true,
+                    icon = { Icon(Icons.Outlined.Contacts, contentDescription = null) },
+                    label = {
+                        Text(
+                            text = uiText(activeLanguage, "Contacts", "\u9023\u7D61\u5148"),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -950,6 +973,18 @@ fun MeishiReaderApp(
                         updateCards(cardsAfterClearQueue(stagedCards))
                     },
                     onRetryCard = { card -> retryFailedCard(card) }
+                )
+
+                3 -> ContactsScreen(
+                    lang = activeLanguage,
+                    cards = stagedCards,
+                    onEditCard = { editingCard = it },
+                    onDeleteCard = { cardToDelete ->
+                        listOf(cardToDelete.imagePath, cardToDelete.backImagePath)
+                            .filter { it.isNotBlank() }
+                            .forEach { path -> runCatching { File(path).delete() } }
+                        updateCards(stagedCards.filterNot { it.id == cardToDelete.id })
+                    }
                 )
 
                 1 -> MyQrCardScreen(
