@@ -2062,6 +2062,8 @@ fun MyQrCardScreen(
                         Text(uiText(lang, "Share vCard", "vCardを共有"), color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
                     }
 
+                    // NFC sharing UI hidden (code kept in repo)
+                    if (false) {
                     HorizontalDivider(color = MeishiReaderColors.BorderOutline)
 
                     Row(
@@ -2159,6 +2161,7 @@ fun MyQrCardScreen(
                             ) {
                                 Text(stringResource(id = R.string.nfc_open_settings), fontSize = 11.sp)
                             }
+                    }
                         }
                     }
                 }
@@ -3694,3 +3697,4 @@ fun NfcFieldSwitchRow(
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
+

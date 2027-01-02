@@ -1,4 +1,4 @@
-﻿<resources>
+﻿﻿<resources>
     <string name="app_name">Meishi Reader</string>
     <string name="app_caption">Bilingual Business Card Scanner</string>
     <string name="billing_purchase_unavailable">Purchase unavailable right now</string>
@@ -10,7 +10,7 @@
     <string name="billing_one_time_purchase">One-Time Purchase</string>
     <string name="pro_dialog_title">Upgrade to Meishi Reader Pro</string>
     <string name="pro_dialog_feature_is_pro">%1$s is a Pro feature.</string>
-    <string name="pro_dialog_bullet_list">• Batch business-card scanning\n• Full Business QR fields\n• Contacts sync &amp; CSV/VCF import\n• Write your card to an NFC tag\n• Share my card by NFC tap\n• OpenAI &amp; Claude AI extractors</string>
+    <string name="pro_dialog_bullet_list">• Batch business-card scanning\n• Full Business QR fields\n• Contacts sync &amp; CSV/VCF import\n• OpenAI &amp; Claude AI extractors</string>
     <string name="pro_dialog_option_purchase">Option 1: Purchase Pro (%1$s)</string>
     <string name="pro_dialog_upgrade_button">Upgrade to Pro</string>
     <string name="pro_dialog_restore_button">Restore Purchase</string>
