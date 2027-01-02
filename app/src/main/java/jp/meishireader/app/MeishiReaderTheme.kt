@@ -89,6 +89,11 @@ object MeishiReaderColors {
     val TealContainer = Color(0xFFE0F4F5)
     val OnTealContainer = Color(0xFF063B40)
 
+    val ProGold = Color(0xFFC89B2B)
+    val ProGoldDark = Color(0xFF8C6712)
+    val ProGoldContainer = Color(0xFFFFF4D6)
+    val OnProGoldContainer = Color(0xFF4A3500)
+
     val ScreenBackground = Color(0xFFF4F8FB)
     val CardSurface = Color(0xFFFFFFFF)
     val SubtleSurface = Color(0xFFF9FBFD)

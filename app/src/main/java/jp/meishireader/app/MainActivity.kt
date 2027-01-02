@@ -1710,20 +1710,6 @@ fun QueueScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                if (card.extractionMethod.isNotBlank()) {
-                                    Surface(
-                                        shape = PillShape,
-                                        color = MeishiReaderColors.TealContainer
-                                    ) {
-                                        Text(
-                                            text = formatExtractionMethodLabel(card.extractionMethod, lang),
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MeishiReaderColors.TealDark,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
                             }
 
                             val roleOrg = listOf(card.jobTitle, card.company)
